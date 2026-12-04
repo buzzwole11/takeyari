@@ -35,9 +35,8 @@
   .mono { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
 
   /* 穴あき銭 */
-  .coin { display: inline-block; width: 0.95em; height: 0.95em; border-radius: 50%; vertical-align: -0.12em; margin-right: 0.18em;
-    background: radial-gradient(circle at 35% 30%, #fff1c2, #e9b44c 45%, #a8741f); box-shadow: 0 0 6px rgba(242, 196, 109, 0.6); position: relative; }
-  .coin::after { content: ""; position: absolute; left: 34%; top: 34%; width: 32%; height: 32%; background: #3a2a10; }
+  .coin { display: inline-block; width: 1.02em; height: 1.1em; vertical-align: -0.18em; margin-right: 0.18em; position: relative;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1.5 .5 29 31.5'%3E%3Ccircle cx='16' cy='17.6' r='14' fill='%23c77f00'/%3E%3Ccircle cx='16' cy='14.8' r='14' fill='%23ffc93c'/%3E%3Ccircle cx='16' cy='14.8' r='10.8' fill='%23ffb01f'/%3E%3Crect x='11' y='9.8' width='10' height='10' rx='1.6' fill='%238f5200'/%3E%3C/svg%3E") center / contain no-repeat; }
 
   /* HUD */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
@@ -400,11 +399,10 @@
   .recall { position: fixed; z-index: 6; transform: translate(-50%, -100%); padding: 7px 11px; font-size: 14px; font-weight: 800; border: 1px solid var(--line); border-radius: 999px; background: rgba(8, 18, 26, 0.85); color: var(--muted); white-space: nowrap; }
   .recall.can { color: #1b1407; background: var(--gold); border-color: var(--gold); box-shadow: 0 0 14px rgba(242, 196, 109, 0.7); animation: recallpulse 0.9s ease-in-out infinite; }
   @keyframes recallpulse { 50% { transform: translate(-50%, -100%) scale(1.1); } }
-  .recall.can .coin { box-shadow: none; }
   /* ===== Voodoo 風の色: 平らな色と下の影だけ。縁取りや光沢は付けない ===== */
   @font-face { font-family: "Round"; src: url(fonts/round.woff) format("woff"); font-weight: 100 900; font-display: block; }
   html, body { font-family: "Round", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif; }
-  .mincho, .mono, .shop button .ic, .looks .big { font-family: inherit; }
+  .mincho, .mono, .shop button .ic, .looks .big, .cic, .rn .dot, .mr-dot { font-family: inherit; }
   :root { --gold: #ffc93c; --cyan: #7fe3ff; }
   .primary { border: 0; border-radius: 18px; background: #ffc93c; color: #fff; letter-spacing: 0.04em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); box-shadow: 0 6px 0 #e0a100; }
   .reward { border: 0; border-radius: 18px; background: #3ccf6e; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); box-shadow: 0 5px 0 #26a653; }
@@ -1801,6 +1799,12 @@ function updateWingmen(dt) {
     if (far > 1500) w.mesh.scale.setScalar(2.9 * Math.max(0, 1 - (far - 1500) / 700));
     if (far > 2200) { w.mesh.visible = false; w.wait = w.interval; }
   }
+}
+// 探照灯の照り（lit）と被弾の光（flash）。照りは光を足さず 機体の元の色を明るくする（足すと塗りも影も消えて白い板になる）
+function lightPlane(mat, flash, lit) {
+  const base = mat.userData.base ||= mat.color.clone(), f = Math.min(1, flash), e = lit * 0.1;
+  mat.color.copy(base).multiplyScalar(1 + lit * 6 + f * 2);
+  mat.emissive.setRGB(e * 0.7 + f * 0.3, e * 0.85 + f * 0.1, e + f * 0.02);   // 黒い機体も形が見えるだけ 少し足す。被弾は橙
 }
 function buildBomber(kind = "bomber") {
   const M = MODELS[kind];
@@ -3451,7 +3455,7 @@ function update(dt, real) {
     // 被弾の光と、探照灯に捉えられた照り
     p.flash = Math.max(0, p.flash - dt * 5);
     p.lit = Math.max(0, p.lit - dt * 2.5);
-    { const f = Math.min(0.8, p.flash), l = p.lit * env.lit; p.mat.emissive.setRGB(Math.max(f, l * 0.7), Math.max(f * 0.6, l * 0.85), Math.max(f * 0.3, l)); }
+    lightPlane(p.mat, p.flash, p.lit * env.lit);
     p.jolt *= Math.max(0, 1 - dt * 8);
     if (p.stuck) {
       // 槍に刺さって運ばれている
@@ -5123,6 +5127,7 @@ if (DEBUG) {
       if (ups.crew) { Object.assign(save.crew, ups.crew); save.team = Object.keys(ups.crew).slice(0, 4); delete ups.crew; }
       Object.assign(save.up, ups); startStage(n); return def.names;
     },
+    light: (flash, lit) => { for (const m of window.__shown || []) if (m.userData.mat) lightPlane(m.userData.mat, flash, lit); },   // show で並べた機体に光を当てる
     step: (sec) => { for (let t = 0; t < sec; t += 1 / 60) update(1 / 60, 1 / 60); },
     storm: () => { energy = 100; beginStorm(); },
     // 機体を全部ならべて見る（形の確認用）
