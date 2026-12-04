@@ -1848,6 +1848,7 @@ const crewLv = (id) => save.crew[id] || 0;
 // 棚の下に出す一言。飛行兵は、いま呼べる機種と次の機種も添える
 // 飛行兵の機種と同じように ほかの仲間も育てると段階が上がり 見た目と特技が変わる
 const TIER_AT = [1, 5, 10, 16, 23];
+const CREW_GROW = 0.1;   // 仲間を育てたときの強さの伸び（1 で元の伸び）。投げる本数や機数 見た目の変化には効かない
 const TIERS = {
   grandma: ["竹槍", "二本投げ", "薙刀", "三本投げ", "鬼婆"], grandpa: ["重い一投", "剛力", "丸太投げ", "大丸太", "仁王"],
   kid: ["石ころ", "パチンコ", "二丁パチンコ", "早撃ち", "神童"], fire: ["バケツ", "手押しポンプ", "放水", "大放水", "纏持ち"], monk: ["鐘", "大鐘", "読経", "梵鐘", "生き仏"]
@@ -2096,23 +2097,23 @@ function rebuildAllies(trial = null) {
     root.add(person);
     root.position.set(spot.x, spot.y, spot.z);
     scene.add(root);
-    const k = lv - 1;
+    const k = (lv - 1) * CREW_GROW, tg = tr * CREW_GROW;
     const spec = {
       grandma: { interval: Math.max(0.7, 2.6 * Math.pow(0.94, k)), dmg: 1 + 0.08 * k },
       grandpa: { interval: Math.max(1.5, 4.2 * Math.pow(0.95, k)), dmg: 3 + 0.25 * k },
       kid: { interval: Math.max(0.5, 1.6 * Math.pow(0.95, k)), dmg: 0.5 + 0.05 * k },
-      fire: { interval: 2.2, dmg: 0, regen: 0.6 + 0.12 * lv },
+      fire: { interval: 2.2, dmg: 0, regen: 0.72 + 0.12 * k },
       monk: { interval: Math.max(4, 9 * Math.pow(0.97, k)), dmg: 0.8 + 0.15 * k },
       pilot: { interval: 3, dmg: 0 },
       chonai: { interval: 5.5, dmg: 1 }
     }[kind];
     // 段階ごとの上乗せ
-    if (kind === "grandma") { spec.dmg *= 1 + 0.15 * tr; spec.shots = 1 + (tr >= 1 ? 1 : 0) + (tr >= 3 ? 1 : 0); }
-    if (kind === "grandpa") { spec.dmg *= 1 + 0.3 * tr; spec.big = 1 + 0.25 * tr; }
-    if (kind === "kid") { spec.interval *= Math.pow(0.85, tr); spec.shots = 1 + (tr >= 2 ? 1 : 0); }
-    if (kind === "fire") { spec.regen *= 1 + 0.4 * tr; spec.douse = tr >= 2; }
-    if (kind === "monk") { spec.dmg *= 1 + 0.35 * tr; spec.interval *= Math.pow(0.92, tr); }
-    const maxHp = 2 + Math.floor(lv / 15);   // 何回狙われたら退避するか
+    if (kind === "grandma") { spec.dmg *= 1 + 0.15 * tg; spec.shots = 1 + (tr >= 1 ? 1 : 0) + (tr >= 3 ? 1 : 0); }
+    if (kind === "grandpa") { spec.dmg *= 1 + 0.3 * tg; spec.big = 1 + 0.25 * tr; }
+    if (kind === "kid") { spec.interval *= Math.pow(0.85, tg); spec.shots = 1 + (tr >= 2 ? 1 : 0); }
+    if (kind === "fire") { spec.regen *= 1 + 0.4 * tg; spec.douse = tr >= 2; }
+    if (kind === "monk") { spec.dmg *= 1 + 0.35 * tg; spec.interval *= Math.pow(0.92, tg); }
+    const maxHp = 2 + Math.floor(lv * CREW_GROW / 15);   // 何回狙われたら退避するか
     allies.push({ kind, lv, root, person, rotY, side: spot.x < 0 ? 1 : -1, p: 0,   // side: 退避で駆けていく向き（画面の中央寄り）
        timer: rand(0.5, 2), swing: 0, hp: maxHp, maxHp, out: false, duck: 0, btn: null, ...spec });
   };
@@ -2125,7 +2126,7 @@ function rebuildAllies(trial = null) {
   const pl = team.find((m) => m.id === "pilot");
   const extra = trial === "wingman" ? 2 : 0;
   const tier = pl ? friendTier(pl.lv) : 0;
-  rebuildWingmen((pl ? friendCount(pl.lv) : 0) + extra, pl ? Math.max(2.5, 6 * Math.pow(0.96, pl.lv - 1)) : 3.2, pl ? 4 + 0.3 * (pl.lv - 1) + tier * 1.5 : 4, tier);
+  rebuildWingmen((pl ? friendCount(pl.lv) : 0) + extra, pl ? Math.max(2.5, 6 * Math.pow(0.96, (pl.lv - 1) * CREW_GROW)) : 3.2, pl ? 4 + (0.3 * (pl.lv - 1) + tier * 1.5) * CREW_GROW : 4, tier);
 }
 // 仲間が屋根の陰へ退避する。銭を払えば、その場で呼び戻せる
 const recallCost = (a) => Math.round((15 + a.lv * 4) * (1 + (def?.n || 1) * 0.03));
