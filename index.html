@@ -10,6 +10,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="竹槍防空">
 <title>竹槍防空</title>
+<script>
+// LINE の中のブラウザでは押しても動かないことがあるので Chrome や Safari で開き直してもらう（LINE の決まりの openExternalBrowser=1）
+if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(location.search)) {
+  const u = new URL(location.href);
+  u.searchParams.set("openExternalBrowser", "1");
+  location.replace(u.href);
+}
+</script>
 <style>
   :root {
     --paper: #f1ead6;
@@ -494,6 +502,30 @@
   .rn.boss .dot { background: #ff5a5a; color: #fff; }
   .rn.boss b { color: #ffb08a; }
 
+  /* 誉の画面 */
+  #hon-head { font-size: 13px; color: #fff; margin-bottom: 8px; }
+  #hon-head b { color: #ffc93c; font-size: 20px; }
+  .hrow { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; margin-top: 6px; border-radius: 14px; background: rgba(255, 255, 255, 0.08); }
+  .hrow > div { flex: 1; min-width: 0; }
+  .hrow b { display: block; font-size: 15px; color: #fff; }
+  .hrow small { display: block; font-size: 11px; color: rgba(255, 255, 255, 0.8); }
+  .hrow button { flex: none; margin: 0; padding: 8px 10px; font-size: 13px; }
+  .hrow.own { background: rgba(60, 207, 110, 0.28); }
+  .hrow.lock { opacity: 0.4; }
+  .hon-say { margin: 14px 0 0; font-size: 13px; color: #ffc93c; text-align: left; }
+  .hstart { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
+  .hstart b { min-width: 78px; color: #fff; font-size: 18px; }
+  .hstart .small { margin: 0; padding: 6px 10px; }
+  .relics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .relics div { padding: 6px 2px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); font-size: 10px; color: #fff; line-height: 1.35; }
+  .relics div.no { opacity: 0.35; }
+  .relics b { display: block; font-size: 14px; }
+  #crew-cap .master { display: block; margin: 6px auto 0; font-size: 12px; color: #ffc93c; }
+  #crew-cap button.master { color: #fff; padding: 6px 10px; }
+  #sweep-btn { width: auto; margin: 0 0 6px; padding: 8px 18px; }
+  #fast-btn { pointer-events: auto; display: block; margin: 8px 0 0 auto; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 14px; font-weight: 900; }
+  #fast-btn.on { background: #ffc93c; }
+
   /* 遊んでいる最中 */
   .top { background: none; }
   #stage-tag { display: inline-block; padding: 4px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 20px; }
@@ -618,6 +650,7 @@
       <div id="money" class="mono"><span class="coin"></span>0</div>
       <div class="hp-row"><svg class="ic"><use href="#i-house"/></svg><div class="hpbar"><div id="hp-fill"></div></div></div>
       <button id="pause-btn" data-action="pause" aria-label="一時停止">Ⅱ</button>
+      <button id="fast-btn" hidden>×2</button>
     </div>
   </div>
   <div id="prog"><b id="prog-a"></b><div class="pbar"><i id="prog-fill"></i></div><b id="prog-b"></b></div>
@@ -651,7 +684,7 @@
       <button class="sideb" id="quest-open"><svg><use href="#i-list"/></svg><small>お題</small></button>
       <button class="sideb" id="cal-open"><svg><use href="#i-cal"/></svg><small>配給</small></button>
       <button class="sideb" id="rank-open" hidden><svg><use href="#i-trophy"/></svg><small>番付</small></button>
-      <button class="sideb" id="rb-open" hidden><svg><use href="#i-cycle"/></svg><small>転生</small></button>
+      <button class="sideb" id="rb-open" hidden><svg><use href="#i-cycle"/></svg><small>誉</small></button>
     </div>
     <div class="side">
       <button class="sideb" data-tab="crew"><svg><use href="#i-people"/></svg><small>仲間</small></button>
@@ -665,6 +698,7 @@
   <div class="shop" id="crew-shop" hidden></div>
   <div id="shop-say" hidden></div>
   <button id="start" class="primary home" data-action="start"></button>
+  <button class="reward slim home" id="sweep-btn" hidden></button>
   <div class="shop" data-shop></div>
 </section>
 
@@ -790,11 +824,12 @@
 
 <!-- 転生 -->
 <section id="rbp" class="screen pop" hidden>
-  <div class="pop-card">
-    <div class="pop-title mincho">転生</div>
-    <div id="rb-body"></div>
-    <button class="primary" id="rb-go"></button>
-    <button class="small" id="rb-close">やめる</button>
+  <div class="pop-card hon">
+    <div class="pop-title mincho">誉</div>
+    <div id="hon-head"></div>
+    <div class="tabs center" id="hon-tabs"></div>
+    <div id="hon-body"></div>
+    <button class="small" id="rb-close">とじる</button>
   </div>
 </section>
 
@@ -870,6 +905,70 @@ const UPS = [
   { id: "city",   ic: "街", nm: "防備",   base: 10 },              // 街の耐久 +12
   { id: "coin",   ic: "銭", nm: "稼ぎ",   base: 20 }               // 銭 +10%
 ];
+// ---------------- 誉の使い道（転生でもらう誉を使って ずっと効く強さを選ぶ） ----------------
+// どれも「効き目の名前 key と 足す量」で書き perk(key) で合計する。key の意味:
+// dmg 威力 coin 銭 cost 強化の値引き crew 仲間の伸び gold 金色の幅 storm 嵐のたまり chest 宝箱が何戦はやく
+// idle 見張り start 転生したときの銭 ammo 竹の本数 reload 装填の速さ city 街の耐久 slot 出撃枠 crewHp 仲間の体力
+const HSHOP = [
+  { id: "start", nm: "支度金", key: "start", per: 1000, max: 10 },
+  { id: "cost", nm: "値切り", key: "cost", per: 0.04, max: 10 },
+  { id: "crew", nm: "稽古", key: "crew", per: 0.04, max: 10 },
+  { id: "gold", nm: "見切り", key: "gold", per: 0.08, max: 10 },
+  { id: "storm", nm: "気合", key: "storm", per: 0.12, max: 10 },
+  { id: "chest", nm: "宝探し", key: "chest", per: 1, max: 2 },
+  { id: "idle", nm: "夜回り", key: "idle", per: 0.4, max: 10 }
+];
+const hshopCost = (lv) => lv + 1;   // 1段目は誉1 2段目は誉2 …
+// 技の木。枝ごとに上から順に開く
+const TREE = [
+  { id: "t1", br: "投げる", nm: "力投げ", key: "dmg", v: 0.15, cost: 2 }, { id: "t2", br: "投げる", nm: "目利き", key: "gold", v: 0.15, cost: 4 },
+  { id: "t3", br: "投げる", nm: "二本差し", key: "ammo", v: 2, cost: 7 }, { id: "t4", br: "投げる", nm: "剛槍", key: "dmg", v: 0.4, cost: 12 },
+  { id: "c1", br: "仲間", nm: "声かけ", key: "crew", v: 0.05, cost: 2 }, { id: "c2", br: "仲間", nm: "助っ人", key: "slot", v: 1, cost: 4 },
+  { id: "c3", br: "仲間", nm: "猛稽古", key: "crew", v: 0.1, cost: 7 }, { id: "c4", br: "仲間", nm: "鉄の心", key: "crewHp", v: 2, cost: 12 },
+  { id: "m1", br: "稼ぐ", nm: "目ざとさ", key: "coin", v: 0.2, cost: 2 }, { id: "m2", br: "稼ぐ", nm: "不寝番", key: "idle", v: 1, cost: 4 },
+  { id: "m3", br: "稼ぐ", nm: "蔵開き", key: "chest", v: 1, cost: 7 }, { id: "m4", br: "稼ぐ", nm: "大商い", key: "coin", v: 0.5, cost: 12 }
+];
+// 秘宝。誉3で1つ引く。同じものが出ると1段上がる（10段まで）
+const RELICS = [
+  { id: "magatama", nm: "勾玉", key: "dmg", per: 0.06 }, { id: "mirror", nm: "銅鏡", key: "coin", per: 0.08 },
+  { id: "fan", nm: "鉄扇", key: "reload", per: 0.03 }, { id: "conch", nm: "法螺貝", key: "storm", per: 0.08 },
+  { id: "drum", nm: "陣太鼓", key: "crew", per: 0.02 }, { id: "brush", nm: "矢立", key: "gold", per: 0.05 },
+  { id: "armor", nm: "鎧櫃", key: "city", per: 0.08 }, { id: "chest", nm: "千両箱", key: "idle", per: 0.15 }
+];
+const RELIC_COST = 3, RELIC_MAX = 10;
+// 家紋。転生のたびに 持っていないものから3つ出して1つ選ぶ
+const KAMON = [
+  { id: "sakura", nm: "桜", key: "coin", v: 0.15 }, { id: "take", nm: "竹", key: "dmg", v: 0.1 }, { id: "matsu", nm: "松", key: "city", v: 0.2 },
+  { id: "ume", nm: "梅", key: "gold", v: 0.1 }, { id: "kiku", nm: "菊", key: "storm", v: 0.2 }, { id: "fuji", nm: "藤", key: "chest", v: 1 },
+  { id: "kiri", nm: "桐", key: "start", v: 1500 }, { id: "tsuru", nm: "鶴", key: "ammo", v: 1 }, { id: "kame", nm: "亀", key: "reload", v: 0.1 },
+  { id: "nami", nm: "波", key: "crew", v: 0.05 }
+];
+// 流派。転生のたびに選び直す（その周の戦い方）
+const SCHOOLS = {
+  ichigeki: { nm: "一撃流", fx: [["dmg", 1], ["ammo", -2]] },
+  rensha: { nm: "連射流", fx: [["ammo", 3], ["reload", 0.25]] },
+  akindo: { nm: "商人流", fx: [["coin", 0.6]] },
+  chonai: { nm: "町内流", fx: [["crew", 0.15], ["slot", 1]] }
+};
+const MASTER_COST = 5;   // 師範: 誉5で仲間1人を選ぶと その仲間だけ伸びが元に戻る
+// 効き目を言葉にする（仲間の伸びは いまの伸びを100として何%増えるか）
+const pct = (v) => Math.round(v * 100);
+const FXT = {
+  dmg: (v) => `威力+${pct(v)}%`, coin: (v) => `銭+${pct(v)}%`, cost: (v) => `強化の値段-${pct(v)}%`, crew: (v) => `仲間の伸び+${Math.round((v / 0.1) * 100)}%`,
+  gold: (v) => `金色の幅+${pct(v)}%`, storm: (v) => `嵐のたまり+${pct(v)}%`, chest: (v) => `宝箱が${v}戦はやく出る`, idle: (v) => `見張りの報酬+${pct(v)}%`,
+  start: (v) => `転生したとき銭${v}`, ammo: (v) => `竹の本数${v > 0 ? "+" : ""}${v}`, reload: (v) => `装填-${pct(v)}%`, city: (v) => `街の耐久+${pct(v)}%`,
+  slot: (v) => `出撃枠+${v}`, crewHp: (v) => `仲間の体力+${v}`
+};
+function perk(key) {
+  const h = save.hon;
+  let v = 0;
+  for (const it of HSHOP) if (it.key === key) v += (h.shop[it.id] || 0) * it.per;
+  for (const n of TREE) if (n.key === key && h.tree.includes(n.id)) v += n.v;
+  for (const r of RELICS) if (r.key === key) v += (h.relic[r.id] || 0) * r.per;
+  for (const k of KAMON) if (k.key === key && h.kamon.includes(k.id)) v += k.v;
+  for (const [k2, v2] of SCHOOLS[h.school]?.fx || []) if (k2 === key) v += v2;
+  return v;
+}
 const save = {
   coins: 0, stage: 1, best: 1, up: {}, fails: {}, stars: {},
   opt: { sound: true, vibe: true }, tut: 0, road: 0, skin: 0, cskin: 0,
@@ -877,7 +976,8 @@ const save = {
   last: 0, day: "", streak: 0, gift2: "", free: { day: "", n: 0 },
   gem: 0, plays: 0, bonus: 0, charms: [], gemad: { day: "", n: 0 },   // 宝珠 遊んだ回数 ごほうびの進み 縁起物 宝珠の広告の回数
   quest: null, bought: false,   // 毎日のお題 宝珠を一度でも買ったか（初回だけ2倍）
-  homare: 0, rebirths: 0,   // 転生でもらう誉（ずっと効く）と 転生した回数
+  homare: 0, rebirths: 0, homareAll: 0, peak: 0,   // homareAll はこれまでにもらった誉の合計（使っても減らない） peak は一番遠くまで行った面
+  hon: { shop: {}, tree: [], relic: {}, kamon: [], school: null, master: null, fast: false },   // 転生でもらう誉（ずっと効く）と 転生した回数
   noAds: false, passUntil: 0   // 広告なしパックを買ったか 30日の通い札が切れる時刻
 };
 for (const u of UPS) save.up[u.id] = 0;
@@ -890,14 +990,24 @@ try {
   if (s.fails && typeof s.fails === "object") save.fails = s.fails;
   if (s.stars && typeof s.stars === "object") save.stars = s.stars;
   if (s.opt && typeof s.opt === "object") { save.opt.sound = s.opt.sound !== false; save.opt.vibe = s.opt.vibe !== false; }
-  for (const k of ["tut", "road", "skin", "last", "streak", "gem", "plays", "bonus", "homare", "rebirths"]) if (Number.isFinite(s[k])) save[k] = Math.max(0, Math.floor(s[k]));
+  for (const k of ["tut", "road", "skin", "last", "streak", "gem", "plays", "bonus", "homare", "rebirths", "homareAll", "peak"]) if (Number.isFinite(s[k])) save[k] = Math.max(0, Math.floor(s[k]));
+  save.homareAll = Math.max(save.homareAll, save.homare);
+  save.peak = Math.max(save.peak, save.best);
+  const hs = s.hon && typeof s.hon === "object" ? s.hon : {}, hh = save.hon;
+  for (const it of HSHOP) if (Number.isFinite(hs.shop?.[it.id])) hh.shop[it.id] = clamp(Math.floor(hs.shop[it.id]), 0, it.max);
+  for (const r of RELICS) if (Number.isFinite(hs.relic?.[r.id])) hh.relic[r.id] = clamp(Math.floor(hs.relic[r.id]), 0, RELIC_MAX);
+  if (Array.isArray(hs.tree)) hh.tree = TREE.filter((n) => hs.tree.includes(n.id)).map((n) => n.id);
+  if (Array.isArray(hs.kamon)) hh.kamon = KAMON.filter((k) => hs.kamon.includes(k.id)).map((k) => k.id);
+  if (SCHOOLS[hs.school]) hh.school = hs.school;
+  if (["grandma", "grandpa", "kid", "fire", "monk", "pilot"].includes(hs.master)) hh.master = hs.master;
+  hh.fast = hs.fast === true;
   for (const k of ["day", "gift2"]) if (typeof s[k] === "string") save[k] = s[k];
   if (typeof s.free?.day === "string" && Number.isFinite(s.free.n)) save.free = { day: s.free.day, n: s.free.n };
   // 仲間と見た目。古い保存（「援」の強化、道でもらった竹槍の色）は引き継ぐ
   const ints = (a, n) => (Array.isArray(a) ? [...new Set(a.filter((x) => Number.isInteger(x) && x >= 0 && x < n))] : []);
   if (s.crew && typeof s.crew === "object") { for (const k of ["grandma", "grandpa", "kid", "fire", "monk", "pilot"]) if (Number.isFinite(s.crew[k]) && s.crew[k] > 0) save.crew[k] = Math.floor(s.crew[k]); }
   else if (s.up?.allies > 0) { save.crew.grandma = Math.floor(s.up.allies); if (s.up.allies >= 4) save.crew.grandpa = Math.floor(s.up.allies) - 3; }
-  save.team = Array.isArray(s.team) ? [...new Set(s.team.filter((k) => save.crew[k] > 0))].slice(0, 4) : Object.keys(save.crew).slice(0, 3);
+  save.team = Array.isArray(s.team) ? [...new Set(s.team.filter((k) => save.crew[k] > 0))].slice(0, 6) : Object.keys(save.crew).slice(0, 3);
   if (s.own && typeof s.own === "object") { save.own.spear = [...new Set([0, ...ints(s.own.spear, 30)])]; save.own.crew = [...new Set([0, ...ints(s.own.crew, 24)])]; }
   else if (save.skin > 0) { save.skin = save.skin >= 3 ? 7 : save.skin; save.own.spear = [0, 1, 2, 7].filter((i) => i <= save.skin); }
   if (Number.isFinite(s.cskin)) save.cskin = Math.floor(s.cskin);
@@ -978,17 +1088,18 @@ async function rankLoad() {
 const L = (id) => save.up[id];
 
 // 強化の効き目（1段ごとの差は小さく、段数を多く）
-const dmgMul = () => (1 + 0.1 * L("spear")) * (1 + 0.05 * save.homare);   // 誉1つにつき威力 +5%
+const HOMARE_DMG = 0.1, HOMARE_COIN = 0.2;   // 転生でもらう誉1つにつき 威力 +10% 銭 +20%
+const dmgMul = () => (1 + 0.1 * L("spear")) * (1 + HOMARE_DMG * save.homare) * (1 + perk("dmg"));
 const extraPierce = () => Math.min(3, Math.floor(L("spear") / 4));
-const ammoCap = () => 5 + Math.min(8, Math.floor(L("bundle") / 2));
-const reloadTime = () => 0.8 * Math.pow(0.96, L("bundle"));
+const ammoCap = () => Math.max(3, 5 + Math.min(8, Math.floor(L("bundle") / 2)) + Math.floor(perk("ammo")));
+const reloadTime = () => 0.8 * Math.pow(0.96, L("bundle")) * Math.max(0.4, 1 - perk("reload"));
 const chargeK = () => Math.pow(0.97, L("breath"));
-const perfectWin = () => { const k = chargeK(); const a = 0.5 * k; return [a, a + 0.3 * k + 0.018 * L("breath")]; };
+const perfectWin = () => { const k = chargeK(); const a = 0.5 * k; return [a, a + (0.3 * k + 0.018 * L("breath")) * (1 + perk("gold"))]; };
 const chargeFull = () => 0.75 * chargeK();
-const cityMax = () => 100 + L("city") * 12;
-const coinMul = () => (1 + 0.1 * L("coin")) * (1 + 0.02 * save.charms.length) * (1 + 0.1 * save.homare);   // 縁起物は1つにつき +2%　誉は1つにつき +10%
+const cityMax = () => Math.round((100 + L("city") * 12) * (1 + perk("city")));
+const coinMul = () => (1 + 0.1 * L("coin")) * (1 + 0.02 * save.charms.length) * (1 + HOMARE_COIN * save.homare) * (1 + perk("coin"));   // 縁起物は1つにつき +2%
 const assistR = () => 85 + 5 * L("breath");
-const upCost = (u) => Math.round(u.base * Math.pow(1.32, L(u.id)));
+const upCost = (u) => Math.round(u.base * Math.pow(1.32, L(u.id)) * Math.max(0.5, 1 - perk("cost")));
 
 // ---------------- 仕掛け（ベーコン型） ----------------
 // 並び順がそのまま第1面〜第30面。毎面ひとつ、新しいものが出る
@@ -1017,6 +1128,22 @@ const FIRST = Object.keys(GIMMICKS);
 const FORMS = ["column", "vee", "swarm", "mirror", "letters", "zigzag", "basic", "swarm"];
 const MODS = ["clouds", "wind", "rain", "dark", "fullmoon", "dawn", "lowfly", "triple", "fire", "pole", "daikon", "fireworks", "decoy", "armor", "roofmove", "gold"];
 
+// 面の敵の硬さ（硬さの伸びは50面から緩める。1面が長くなりすぎるため）
+const hpAt = (n) => 1 + Math.min(n - 1, 50) * 0.05 + Math.max(0, n - 51) * 0.02;
+// 面の硬さの何倍の威力があるか。一掃とまとめて進むの目安
+const strong = (n, k) => dmgMul() >= k * hpAt(n);
+// 一掃や見張りで進められるのは 第50面か 一番遠くまで行った面の半分まで（すぐ100面を越えて また転生できないように）
+const sweepCap = () => Math.min(50, Math.floor(save.peak / 2));
+// 遊ばずに越えた面の銭（星2つで越えたのと同じ）
+const stageCoins = (n) => { const d = stageDef(n); return Math.round((d.count * 2.5 * coinMul() + 3 + n) * 1.25 * (d.g.has("boss") ? 2 : 1)); };
+// いまの面から n 面ぶん遊ばずに越える。道のりのごほうびは渡し 越えた面の銭を返す（手持ちには足さない）
+function advance(n) {
+  let c = 0;
+  for (let k = 0; k < n; k++) { c += stageCoins(save.stage); grantRoad(save.stage); save.stage++; }
+  save.best = Math.max(save.best, save.stage);
+  save.peak = Math.max(save.peak, save.best);
+  return c;
+}
 function stageDef(n) {
   let set;
   if (n <= FIRST.length) set = [FIRST[n - 1]];
@@ -1050,7 +1177,7 @@ function stageDef(n) {
     names: set.map((k) => GIMMICKS[k]).join("×"),
     count: Math.round(count),
     speed: (64 + Math.min(60, lv * 2.4)) * (wall ? 1.1 : 1) * (g.has("lowfly") ? 1.25 : 1),
-    hpMul: (1 + Math.min(lv, 50) * 0.05 + Math.max(0, lv - 50) * 0.02) * (1 - Math.min(0.3, fails * 0.1)),   // 硬さの伸びは50面から緩める（1面が長くなりすぎるため）
+    hpMul: hpAt(n) * (1 - Math.min(0.3, fails * 0.1)),   // 硬さの伸びは50面から緩める（1面が長くなりすぎるため）
     armored: g.has("armor") ? 1 : n >= 8 ? Math.min(0.35, (n - 7) * 0.04) : 0,
     bombTarget: Math.max(3, 6 + Math.min(6, Math.floor(lv / 6)) - fails),
     wind: g.has("wind") ? (Math.random() < 0.5 ? -1 : 1) * rand(140, 200) : 0,
@@ -1864,7 +1991,11 @@ function crewSay(c) {
   return `飛行兵　${FRIENDS[t].nm} ${friendCount(lv)}機${nx ? `（Lv${nx.lv}で${nx.nm}）` : ""}`;
 }
 const crewUpCost = (c) => Math.round(c.cost * 0.6 * Math.pow(1.25, crewLv(c.id)));
-const teamSlots = () => (save.best > 25 ? 4 : 3);
+const teamSlots = () => (save.best > (save.rebirths ? 13 : 25) ? 4 : 3) + Math.floor(perk("slot"));
+// 転生した人は 道のりのごほうびと仲間の解放が半分の面で来る
+const crewAt = (c) => (save.rebirths ? Math.ceil(c.at / 2) : c.at);
+// 仲間の伸び。師範に選んだ仲間だけは元の伸び
+const crewGrow = (id) => (id === save.hon.master ? 1 : CREW_GROW + perk("crew"));
 // 人々の見た目（銭で買って、全員まとめて着替える）
 const CSKINS = [
   { nm: "普段着", r: 0, pat: "kasuri" }, { nm: "防空頭巾", r: 0, cloth: 0x2c3550, head: "hood", pat: "kasuri", ink: 0xc8d0e4, kit: "bag" },
@@ -2101,7 +2232,7 @@ function rebuildAllies(trial = null) {
     root.add(person);
     root.position.set(spot.x, spot.y, spot.z);
     scene.add(root);
-    const k = (lv - 1) * CREW_GROW, tg = tr * CREW_GROW;
+    const gw = crewGrow(kind), k = (lv - 1) * gw, tg = tr * gw;
     const spec = {
       grandma: { interval: Math.max(0.7, 2.6 * Math.pow(0.94, k)), dmg: 1 + 0.08 * k },
       grandpa: { interval: Math.max(1.5, 4.2 * Math.pow(0.95, k)), dmg: 3 + 0.25 * k },
@@ -2117,7 +2248,7 @@ function rebuildAllies(trial = null) {
     if (kind === "kid") { spec.interval *= Math.pow(0.85, tg); spec.shots = 1 + (tr >= 2 ? 1 : 0); }
     if (kind === "fire") { spec.regen *= 1 + 0.4 * tg; spec.douse = tr >= 2; }
     if (kind === "monk") { spec.dmg *= 1 + 0.35 * tg; spec.interval *= Math.pow(0.92, tg); }
-    const maxHp = 2 + Math.floor(lv * CREW_GROW / 15);   // 何回狙われたら退避するか
+    const maxHp = 2 + Math.floor(lv * gw / 15) + Math.floor(perk("crewHp"));   // 何回狙われたら退避するか
     allies.push({ kind, lv, root, person, rotY, side: spot.x < 0 ? 1 : -1, p: 0,   // side: 退避で駆けていく向き（画面の中央寄り）
        timer: rand(0.5, 2), swing: 0, hp: maxHp, maxHp, out: false, duck: 0, btn: null, ...spec });
   };
@@ -2130,7 +2261,7 @@ function rebuildAllies(trial = null) {
   const pl = team.find((m) => m.id === "pilot");
   const extra = trial === "wingman" ? 2 : 0;
   const tier = pl ? friendTier(pl.lv) : 0;
-  rebuildWingmen((pl ? friendCount(pl.lv) : 0) + extra, pl ? Math.max(2.5, 6 * Math.pow(0.96, (pl.lv - 1) * CREW_GROW)) : 3.2, pl ? 4 + (0.3 * (pl.lv - 1) + tier * 1.5) * CREW_GROW : 4, tier);
+  rebuildWingmen((pl ? friendCount(pl.lv) : 0) + extra, pl ? Math.max(2.5, 6 * Math.pow(0.96, (pl.lv - 1) * crewGrow("pilot"))) : 3.2, pl ? 4 + (0.3 * (pl.lv - 1) + tier * 1.5) * crewGrow("pilot") : 4, tier);
 }
 // 仲間が屋根の陰へ退避する。銭を払えば、その場で呼び戻せる
 const recallCost = (a) => Math.round((15 + a.lv * 4) * (1 + (def?.n || 1) * 0.03));
@@ -2616,7 +2747,7 @@ function startStage(n) {
     t: 0, hp: cityMax(), ammo: ammoCap(), reload: 0, kills: 0, shots: 0, hits: 0,
     combo: 0, comboT: 0, maxCombo: 0, gain: 0, stopped: 0, landed: 0, bossEscaped: false,
     queue: buildQueue(def), revived: false, over: false, win: false, stars: 0,
-    volleyLeft: 0, volleyT: 0, volleyN: 0, skewerBest: 0, boltT: 2.5
+    volleyLeft: 0, volleyT: 0, volleyN: 0, skewerBest: 0, boltT: 2.5, skip: false
   });
   st.total = st.queue.filter((e) => e.kind !== "paper").length;
   rebuildAllies(def.g.has("chonai") ? "chonai" : def.g.has("grandma") ? "grandma" : def.g.has("wingman") ? "wingman" : null);
@@ -2706,6 +2837,8 @@ function buildQueue(d) {
   if (g.has("gold")) for (let i = 0; i < (d.n <= FIRST.length ? 3 : 1); i++) q.push({ at: 3 + (span * (i + 1)) / 4, gold: true, speed: 1.8, hp: 3, drops: 0, y: rand(170, 240) });
   if (g.has("giant")) q.push({ at: g.has("final") ? 9 : 4, kind: "boss", giant: true, size: 3, hp: 70, speed: 0.42, drops: 10, y: 320, x: 0, vx: 0 });
   else if (g.has("boss")) q.push({ at: 4, kind: "boss" });
+  // 伝令機: 落とすと次の面を1つとばせる（10面より先で ときどき来る）
+  if (d.n > 10 && Math.random() < 0.25) q.push({ at: 3 + rand(0, span * 0.6), ...small, courier: true, size: 0.75, hp: 1, speed: 1.9, drops: 0, y: rand(190, 250) + hi() });
   for (const e of q) e.at = Math.max(0.3, e.at - 0.9);   // 奥から入ってくる時間のぶん、早めに出す
   return q.sort((a, b) => a.at - b.at);
 }
@@ -2730,6 +2863,7 @@ function spawn(e) {
   if (armored) { mat.color.set(0x596069); mat.specular.set(0x8fa0b4); }
   if (boss) mat.color.set(0xe9d6a4);
   if (e.gold) { mat.color.set(0xffc94a); mat.specular.set(0xfff0b0); mat.shininess = 120; }
+  if (e.courier) mat.color.set(0x7fd8ff);
   scene.add(mesh);
   const speed = def.speed * (e.speed ?? (boss ? 0.62 : paper ? 0.8 : rand(0.9, 1.1))) * (e.model ? def.fighterMul : 1);
   const bombStage = def.g.has("bombs");
@@ -2744,7 +2878,7 @@ function spawn(e) {
     drops: e.drops ?? (boss ? 6 : paper || e.away ? 0 : bombStage ? 3 : e.model ? 1 : def.carpet),
     dropZ: e.small ? rand(-640, -520) : bombStage ? z + rand(60, 160) : rand(-720, -480) - (y > 260 ? 120 : 0),   // 高い機体は早めに落とす（爆弾が画面の中を落ちていくように）
     falling: false, fallT: 0, roll: 0, rollDir: 1, smokeT: 0, ph: Math.random() * 10,
-    flash: 0, jolt: 0, stuck: null, stuckOff: null, dead: false, gone: false, age: 0, strafeN: 3, strafeT: 0
+    courier: !!e.courier, flash: 0, jolt: 0, stuck: null, stuckOff: null, dead: false, gone: false, age: 0, strafeN: 3, strafeT: 0
   };
   mesh.scale.setScalar(0.001);
   planes.push(p);
@@ -3225,6 +3359,7 @@ function killPlane(p, spear, opt = {}) {
   }
   st.kills++;
   quest("kill");
+  if (p.courier && !st.skip) { st.skip = true; stamp("一面とばし", "gold"); }
   if (p.boss) quest("boss");
   st.combo = st.comboT > 0 ? st.combo + 1 : 1;
   st.comboT = 2.6;
@@ -3233,7 +3368,7 @@ function killPlane(p, spear, opt = {}) {
   const sk = opt.skewer >= 2 ? opt.skewer : 1;
   const gain = Math.max(1, Math.round((p.giant ? 80 : p.boss ? 30 : p.gold ? 25 : p.jet ? 6 : p.armored ? 4 : p.fighter ? 3 : p.small ? 1 : 2) * mult * sk * coinMul() * (def.coinMul || 1) + (spear?.perfect ? 1 : 0)));
   st.gain += gain;
-  if (!spear?.storm) energy = Math.min(100, energy + (p.boss ? 40 : 9 + (spear?.perfect ? 4 : 0) + (sk > 1 ? 4 : 0)));
+  if (!spear?.storm) energy = Math.min(100, energy + (1 + perk("storm")) * (p.boss ? 40 : 9 + (spear?.perfect ? 4 : 0) + (sk > 1 ? 4 : 0)));
   const big = p.giant ? 4.5 : p.boss ? 3 : p.small ? 0.9 : p.fighter ? 1.15 : 1.6;
   explosion(p.pos, big);
   if (def.g.has("fireworks")) firework(p.pos, big);
@@ -3616,7 +3751,7 @@ function update(dt, real) {
         st.stopped++;
         st.gain += 1;
         if (!save.bombTut && !s.ally) { save.bombTut = true; persist(); stamp("爆弾迎撃", "gold"); }
-        if (!s.storm) energy = Math.min(100, energy + 4);
+        if (!s.storm) energy = Math.min(100, energy + 4 * (1 + perk("storm")));
         explosion(b.pos, 0.6);
         shockRing(b.pos, 90, 0x9fe8e0, 0.35);
         audio.boom(false, 0.7, 3);
@@ -3908,13 +4043,13 @@ function nearMiss() {
   return `<b>${r >= 0.6 ? "惜しい" : "撃退まで"} ${Math.round(r * 100)}%</b>${bar(r)}<span>あと${Math.max(1, left)}機で撃退</span>`;
 }
 // 勝った結果画面で しばらく触らなければ 次の面へ自動で進む（そのたびに必ず広告を出す）。触るたびに数え直す
-const AUTO_NEXT = 8;
+const autoSec = () => (save.rebirths ? 2 : 8);
 let autoT = -1;
 function autoNext(real) {
   const show = mode === "result" && autoT > 0;
   // 画面の下に出す札（結果画面は長く 次へのボタンは下に隠れていることが多い）
   $("auto-next").hidden = !show;
-  if (show) { $("auto-next").querySelector("span").textContent = `${Math.ceil(autoT)}秒後に次の面へ　触ると待つ`; $("auto-next").querySelector("i").style.width = `${(1 - autoT / AUTO_NEXT) * 100}%`; }
+  if (show) { $("auto-next").querySelector("span").textContent = `${Math.ceil(autoT)}秒後に次の面へ　触ると待つ`; $("auto-next").querySelector("i").style.width = `${(1 - autoT / autoSec()) * 100}%`; }
   // 止めて数えるとき: 解放の演出が出ている 広告を見ている 画面が隠れている
   if (!show || !$("unlock").hidden || window.__onReward || document.hidden) return;
   if ((autoT -= real) > 0) return;
@@ -3922,7 +4057,7 @@ function autoNext(real) {
   ads.interstitial(def.n, true);
   startStage(save.stage);
 }
-document.addEventListener("pointerdown", () => { if (mode === "result" && autoT > 0) autoT = AUTO_NEXT; }, true);
+document.addEventListener("pointerdown", () => { if (mode === "result" && autoT > 0) autoT = autoSec(); }, true);
 function endStage(win) {
   st.over = true;
   st.win = win;
@@ -3944,6 +4079,7 @@ function endStage(win) {
       if (stars === 3) quest("star3");
       save.stage = def.n + 1;
       save.best = Math.max(save.best, save.stage);
+      save.peak = Math.max(save.peak, save.best);
       const r0 = save.road;
       road = grantRoad(def.n);
       // 仲間が雇えるようになった面では 結果画面の上に演出を出す
@@ -3951,6 +4087,11 @@ function endStage(win) {
       const bn = grantBonus(def.n);
       st.cel.push(...bn);
       road.push(...bn.map((b) => b.label));
+      // 敵よりずっと強ければ 2面先までまとめて越える。伝令機を落としていれば もう1面とばす
+      let extra = 0;
+      while (extra < 2 && strong(save.stage, 2)) { gain += advance(1); extra++; }
+      if (st.skip) { gain += advance(1); extra++; }
+      if (extra) road.push(`${extra}面とばした`);
       rankSend();
       save.stars[def.n] = Math.max(save.stars[def.n] || 0, stars);
       delete save.fails[def.n];
@@ -3983,18 +4124,18 @@ function endStage(win) {
     $("res-goal").innerHTML = miniRoad();
     $("res-near").hidden = win;
     if (!win) $("res-near").innerHTML = nearMiss();
-    $("res-chest").hidden = save.plays % CHEST_EVERY !== 0;
+    $("res-chest").hidden = save.plays % chestEvery() !== 0;
     $("res-noads").hidden = !shop || !prices.no_ads || save.noAds;
     $("res-share").hidden = !window.TakeyariShare && !navigator.share;
     setMode("result");
-    autoT = win ? AUTO_NEXT : -1;
+    autoT = win ? autoSec() : -1;
     if (st.cel.length) fanfare(st.cel);
   }, win ? 900 : 600);
 }
 
 // 勝敗の新聞を画像で送る。Android は TakeyariShare に PNG を渡す。ブラウザは Web Share
 function sharePoster() {
-  const text = `竹槍防空 ${$("res-stage").textContent} ${$("res-title").textContent}\nhttps://buzzwole11.github.io/takeyari/`;
+  const text = `竹槍防空 ${$("res-stage").textContent} ${$("res-title").textContent}\nhttps://buzzwole11.github.io/takeyari/?openExternalBrowser=1`;
   if (window.TakeyariShare) return window.TakeyariShare.share($("poster").toDataURL("image/png").split(",")[1], text);
   $("poster").toBlob((b) => {
     const files = [new File([b], "takeyari.png", { type: "image/png" })];
@@ -4134,6 +4275,7 @@ function charmModel(i) {
 }
 let charmSel = null;   // スキンの画面で選んでいる縁起物
 const CHEST_EVERY = 4;   // 何戦かに一度 結果画面に宝箱が出る
+const chestEvery = () => Math.max(2, CHEST_EVERY - Math.floor(perk("chest")));
 function openChest() {
   const coins = 50 + def.n * 10, i = Math.floor(Math.random() * CHARMS.length), has = save.charms.includes(i), gem = Math.random() < 0.15;
   save.coins += coins + (has ? 100 : 0);
@@ -4271,7 +4413,7 @@ function refreshShops() {
   // 仲間の棚
   $("crew-shop").innerHTML = CREW.map((c) => {
     const lv = crewLv(c.id), head = `<span class="cic">${c.ic}</span>`;
-    if (save.best <= c.at) return `<div class="crow lock" data-cid="${c.id}">${head}<div class="cnm"><b>${c.nm}</b><small>第${c.at}面で解放</small></div></div>`;
+    if (save.best <= crewAt(c)) return `<div class="crow lock" data-cid="${c.id}">${head}<div class="cnm"><b>${c.nm}</b><small>第${crewAt(c)}面で解放</small></div></div>`;
     if (!lv) return `<div class="crow ${crewSel === c.id ? "sel" : ""}" data-cid="${c.id}">${head}<div class="cnm"><b>${c.nm}</b><small>${c.say}</small></div><button data-hire="${c.id}" class="${save.coins >= c.cost ? "can" : ""}" ${save.coins >= c.cost ? "" : "disabled"}>雇う ${COIN}${c.cost}</button></div>`;
     const on = save.team.includes(c.id), uc = crewUpCost(c), t = crewTier(lv), tier = TIERS[c.id] ? TIERS[c.id][t] + (t < 4 ? `　Lv${TIER_AT[t + 1]}で${TIERS[c.id][t + 1]}` : "") : c.say;   // 次の段階がいつ来るかも見せる
     return `<div class="crow ${on ? "on" : ""} ${crewSel === c.id ? "sel" : ""}" data-cid="${c.id}">${head}<div class="cnm"><b>${c.nm}<i>Lv${lv}</i></b><small>${tier}</small></div>`
@@ -4299,13 +4441,17 @@ function refreshShops() {
   // 赤い点
   const dots = {
     up: UPS.some((u) => !(u.max != null && L(u.id) >= u.max) && save.coins >= upCost(u)),
-    crew: CREW.some((c) => save.best > c.at && save.coins >= (crewLv(c.id) ? crewUpCost(c) : c.cost)),
+    crew: CREW.some((c) => save.best > crewAt(c) && save.coins >= (crewLv(c.id) ? crewUpCost(c) : c.cost)),
     look: save.coins >= GACHA.spear || save.gem >= PGACHA
   };
   for (const b of document.querySelectorAll("#menu .sideb[data-tab]")) b.classList.toggle("badge", !!dots[b.dataset.tab]);
   $("start").classList.toggle("badge", !!dots.up);
   $("quest-open").classList.toggle("badge", questReady());
-  $("rb-open").hidden = save.best <= REBIRTH_AT;
+  $("rb-open").hidden = save.best <= REBIRTH_AT && !save.homareAll;
+  $("sweep-btn").hidden = !(save.stage <= sweepCap() && strong(save.stage, 3));
+  $("sweep-btn").innerHTML = `一掃　第${save.stage}面から ▶▶`;
+  $("fast-btn").hidden = !save.rebirths;
+  $("fast-btn").classList.toggle("on", save.hon.fast);
   $("rb-open").classList.toggle("badge", save.best > REBIRTH_AT);
   $("promo").querySelector("small").textContent = shop && !save.bought ? "初回2倍" : "くじ";
   $("promo").classList.toggle("badge", !!shop && !save.bought);
@@ -4344,7 +4490,7 @@ function simulateTo(n) {
     for (;;) {
       const opts = [];
       for (const u of UPS) if (!(u.max != null && L(u.id) >= u.max)) opts.push([upCost(u), () => save.up[u.id]++]);
-      for (const c of CREW) if (save.best > c.at) opts.push(crewLv(c.id) ? [crewUpCost(c), () => save.crew[c.id]++] : [c.cost, () => { save.crew[c.id] = 1; }]);
+      for (const c of CREW) if (save.best > crewAt(c)) opts.push(crewLv(c.id) ? [crewUpCost(c), () => save.crew[c.id]++] : [c.cost, () => { save.crew[c.id] = 1; }]);
       opts.sort((a, b) => a[0] - b[0]);
       if (!opts.length || opts[0][0] > save.coins) break;
       save.coins -= opts[0][0];
@@ -4356,7 +4502,7 @@ function simulateTo(n) {
 }
 function hireCrew(id) {
   const c = CREW.find((x) => x.id === id);
-  if (crewLv(id) || save.best <= c.at || save.coins < c.cost) return false;
+  if (crewLv(id) || save.best <= crewAt(c) || save.coins < c.cost) return false;
   save.coins -= c.cost;
   save.crew[id] = 1;
   if (save.team.length < teamSlots()) save.team.push(id);
@@ -4482,7 +4628,8 @@ function crewCap() {
   $("crew-prev").hidden = !ids.length;
   if (c) {
     const lv = crewLv(c.id), t = crewTier(Math.max(1, lv));
-    $("crew-cap").innerHTML = lv ? `<b>${c.nm}</b> Lv${lv}　${c.id === "pilot" ? crewSay(c).replace(/^飛行兵　/, "") : TIERS[c.id][t] + (t < 4 ? `　次は Lv${TIER_AT[t + 1]}で${TIERS[c.id][t + 1]}` : "")}` : `<b>${c.nm}</b>　雇うと出撃できる　${c.say}`;
+    $("crew-cap").innerHTML = (lv ? `<b>${c.nm}</b> Lv${lv}　${c.id === "pilot" ? crewSay(c).replace(/^飛行兵　/, "") : TIERS[c.id][t] + (t < 4 ? `　次は Lv${TIER_AT[t + 1]}で${TIERS[c.id][t + 1]}` : "")}` : `<b>${c.nm}</b>　雇うと出撃できる　${c.say}`)
+      + (save.homareAll ? (save.hon.master === c.id ? `<div class="master">師範　この仲間だけ元の伸びで育つ</div>` : `<button class="small master" data-master="${c.id}" ${save.homare >= MASTER_COST ? "" : "disabled"}>師範にする（この仲間だけ元の伸び）誉${MASTER_COST}</button>`) : "");
   } else $("crew-cap").innerHTML = ids.length ? `出撃する仲間 ${ids.length}人　行を押すと一人ずつ見られる` : "まだ仲間がいない　雇うとここに並ぶ";
 }
 function previewCrew(now) {
@@ -4597,7 +4744,7 @@ const ROAD = [
   { at: 50, coins: 2000 }, { at: 75, coins: 4000 }, { at: 100, coins: 8000 }
 ];
 // 100面より先も、25面ごとに銭が出る（長く遊ぶ人の道しるべ）
-const roadAt = (i) => (i < ROAD.length ? ROAD[i] : { at: 100 + (i - ROAD.length + 1) * 25, coins: (100 + (i - ROAD.length + 1) * 25) * 100 });
+const roadAt = (i) => (i < ROAD.length ? (save.rebirths ? { ...ROAD[i], at: Math.ceil(ROAD[i].at / 2) } : ROAD[i]) : { at: 100 + (i - ROAD.length + 1) * 25, coins: (100 + (i - ROAD.length + 1) * 25) * 100 });
 const roadLabel = (r) => (r.coins ? `${COIN}${r.coins}` : CREW.some((c) => c.nm === r.nm) ? `仲間「${r.nm}」` : `出撃${r.nm}`);
 function applySkin() {
   const s = SKINS[save.skin] || SKINS[0];
@@ -4700,29 +4847,110 @@ async function xferGet() {
 // 第100面を越えたら 最初の面からやり直す代わりに「誉」をもらう。誉はずっと効く（1つにつき 銭 +10% 竹槍の威力 +5%）
 // 余った銭も強化も最初に戻るので 次の周回を速く進めるための倍率として意味を持たせる
 const REBIRTH_AT = 100;
-const homareGain = () => Math.floor((save.best - 1) / 20);   // 100面で5 250面で12
-const homareText = (h) => `銭 +${h * 10}%　威力 +${h * 5}%`;
-let rbSure = false;
-function renderRebirth() {
-  const g = homareGain(), ok = save.best > REBIRTH_AT, after = save.homare + g;
-  $("rb-body").innerHTML = `<div class="rb-now">第${save.best - 1}面まで越えた　いまの誉 ${save.homare}<br>（${homareText(save.homare)}）</div>`
-    + `<div class="rb-gain">転生すると 誉 <b>+${g}</b>　と ${GEM}5<br>誉 ${after}（${homareText(after)}）</div>`
-    + `<div class="rb-list"><div><b>最初に戻るもの</b>面　強化　仲間　銭</div><div><b>残るもの</b>スキン　縁起物　宝珠　番付の記録</div></div>`;
-  $("rb-go").disabled = !ok;
-  $("rb-go").classList.toggle("sure", rbSure);
-  $("rb-go").textContent = !ok ? `第${REBIRTH_AT}面を越えると転生できる` : rbSure ? "本当に転生する" : "転生する";
+const homareGain = () => Math.floor((save.best - 1) / 10);   // 100面で9 250面で24
+const homareText = (h) => `銭 +${Math.round(h * HOMARE_COIN * 100)}%　威力 +${Math.round(h * HOMARE_DMG * 100)}%`;
+let rbSure = false, honTab = "rb", rbSchool = null, rbStart = 1, kamonPick = null, relicGot = null;
+// 始められる面: 誉1つにつき2面先（第50面まで いまの面の手前まで）
+const startMax = (all) => Math.max(1, Math.min(50, 1 + 2 * all, save.best - 1));
+const hrow = (cls, nm, say, btn = "") => `<div class="hrow ${cls}"><div><b>${nm}</b><small>${say}</small></div>${btn}</div>`;
+const hbtn = (attr, cost, ok) => `<button class="small" ${attr} ${ok ? "" : "disabled"}>誉${cost}</button>`;
+function openHon(tab = honTab) {
+  honTab = tab; rbSure = false;
+  if (rbSchool === null) rbSchool = save.hon.school || "ichigeki";
+  rbStart = startMax(save.homareAll + homareGain());
+  renderHon();
+  $("rbp").hidden = false;
+}
+function renderHon() {
+  const h = save.hon, hm = save.homare;
+  $("hon-head").innerHTML = `手持ちの誉 <b>${hm}</b>${hm ? `　使わずに持てば ${homareText(hm)}` : ""}`;
+  $("hon-tabs").innerHTML = kamonPick ? "" : [["rb", "転生"], ["shop", "店"], ["tree", "技"], ["relic", "秘宝"]].map(([k, nm]) => `<button class="tab ${honTab === k ? "on" : ""}" data-hontab="${k}">${nm}</button>`).join("");
+  $("rb-close").hidden = !!kamonPick;
+  let b = "";
+  if (kamonPick) {
+    b = `<div class="hon-say">家紋を一つ選ぶ（ずっと効く）</div>` + kamonPick.map((id) => { const k = KAMON.find((x) => x.id === id); return hrow("", `${k.nm}の紋`, FXT[k.key](k.v), `<button class="small" data-kamon="${id}">これにする</button>`); }).join("");
+  } else if (honTab === "rb") {
+    const g = homareGain(), ok = save.best > REBIRTH_AT, after = save.homare + g;
+    b = `<div class="rb-now">第${save.best - 1}面まで越えた</div>`
+      + `<div class="rb-gain">転生すると 誉 <b>+${g}</b>　と ${GEM}5<br>使わずに持てば ${homareText(after)}</div>`
+      + `<div class="rb-list"><div><b>最初に戻るもの</b>面　強化　仲間　銭</div><div><b>残るもの</b>スキン　縁起物　宝珠　番付の記録　誉で買ったもの　家紋</div></div>`
+      + `<div class="hon-say">流派（次の周の戦い方）</div>`
+      + Object.entries(SCHOOLS).map(([id, sc]) => hrow(rbSchool === id ? "own" : "", sc.nm, sc.fx.map(([k, v]) => FXT[k](v)).join("　"), `<button class="small" data-school="${id}">${rbSchool === id ? "選んだ" : "選ぶ"}</button>`)).join("")
+      + `<div class="hon-say">始める面（誉1つにつき2面先から 第50面まで）</div>`
+      + `<div class="hstart"><button class="small" data-start="-10">-10</button><button class="small" data-start="-1">-1</button><b>第${rbStart}面</b><button class="small" data-start="1">+1</button><button class="small" data-start="10">+10</button></div>`
+      + `<button class="primary ${rbSure ? "sure" : ""}" id="rb-go" ${ok ? "" : "disabled"}>${!ok ? `第${REBIRTH_AT}面を越えると転生できる` : rbSure ? "本当に転生する" : "転生する"}</button>`;
+  } else if (honTab === "shop") {
+    b = `<div class="hon-say">誉で買う（使った誉は 持っていたときの効き目がなくなる）</div>` + HSHOP.map((it) => {
+      const lv = h.shop[it.id] || 0, max = lv >= it.max, c = hshopCost(lv);
+      return hrow(max ? "own" : "", `${it.nm}　Lv${lv}/${it.max}`, `${lv ? `いま ${FXT[it.key](lv * it.per)}　` : ""}${max ? "" : `次 ${FXT[it.key]((lv + 1) * it.per)}`}`, max ? "" : hbtn(`data-hshop="${it.id}"`, c, hm >= c));
+    }).join("");
+  } else if (honTab === "tree") {
+    for (const br of ["投げる", "仲間", "稼ぐ"]) {
+      b += `<div class="hon-say">${br}の枝（上から順に開く）</div>`;
+      TREE.filter((n) => n.br === br).forEach((n, i, arr) => {
+        const own = h.tree.includes(n.id), open = !i || h.tree.includes(arr[i - 1].id);
+        b += hrow(own ? "own" : open ? "" : "lock", n.nm, FXT[n.key](n.v), own ? "" : open ? hbtn(`data-tree="${n.id}"`, n.cost, hm >= n.cost) : "");
+      });
+    }
+  } else {
+    const all = RELICS.every((r) => (h.relic[r.id] || 0) >= RELIC_MAX);
+    b = `<div class="hon-say">誉${RELIC_COST}で秘宝を1つ引く。同じものが出ると1段上がる（${RELIC_MAX}段まで）</div>`
+      + (relicGot ? `<div class="rb-gain">${relicGot}</div>` : "")
+      + `<div class="relics">${RELICS.map((r) => { const lv = h.relic[r.id] || 0; return `<div class="${lv ? "" : "no"}"><b>${lv ? r.nm : "？"}</b>${lv ? `Lv${lv}<br>${FXT[r.key](lv * r.per)}` : "まだ"}</div>`; }).join("")}</div>`
+      + `<button class="primary" id="relic-pull" ${hm >= RELIC_COST && !all ? "" : "disabled"}>秘宝を引く　誉${RELIC_COST}</button>`;
+  }
+  $("hon-body").innerHTML = b;
+}
+function spendHon(cost) {
+  if (save.homare < cost) return false;
+  save.homare -= cost;
+  persist(); refreshShops(); audio.buy(); haptic(10);
+  return true;
+}
+function honClick(b) {
+  const h = save.hon;
+  if (b.dataset.hontab) { honTab = b.dataset.hontab; rbSure = false; relicGot = null; }
+  else if (b.dataset.school) { rbSchool = b.dataset.school; rbSure = false; }
+  else if (b.dataset.start) rbStart = clamp(rbStart + Number(b.dataset.start), 1, startMax(save.homareAll + homareGain()));
+  else if (b.dataset.hshop) { const it = HSHOP.find((x) => x.id === b.dataset.hshop), lv = h.shop[it.id] || 0; if (lv < it.max && spendHon(hshopCost(lv))) { h.shop[it.id] = lv + 1; persist(); } }
+  else if (b.dataset.tree) { const n = TREE.find((x) => x.id === b.dataset.tree); if (!h.tree.includes(n.id) && spendHon(n.cost)) { h.tree.push(n.id); persist(); } }
+  else if (b.id === "relic-pull") {
+    const pool = RELICS.filter((r) => (h.relic[r.id] || 0) < RELIC_MAX);
+    if (pool.length && spendHon(RELIC_COST)) { const r = pick(pool), lv = (h.relic[r.id] || 0) + 1; h.relic[r.id] = lv; persist(); relicGot = `${r.nm}${lv > 1 ? ` が Lv${lv} に上がった` : " が出た"}　${FXT[r.key](lv * r.per)}`; }
+  } else if (b.dataset.kamon) { h.kamon.push(b.dataset.kamon); kamonPick = null; persist(); refreshShops(); audio.clear(); }
+  else return false;
+  rebuildAllies(); refreshShops(); renderHon(); audio.ui();
+  return true;
 }
 function rebirth() {
   if (save.best <= REBIRTH_AT) return;
-  const g = homareGain();
-  save.homare += g; save.rebirths++; save.gem += 5;
+  const g = homareGain(), start = clamp(rbStart, 1, startMax(save.homareAll + g));
+  save.homare += g; save.homareAll += g; save.rebirths++; save.gem += 5;
+  save.peak = Math.max(save.peak, save.best);
+  save.tut = Math.max(save.tut, 3); save.bombTut = true;   // やり直しても 最初の手ほどきは出さない
+  save.hon.school = rbSchool;
   for (const u of UPS) save.up[u.id] = 0;
-  save.crew = {}; save.team = []; save.coins = 0;
+  save.crew = {}; save.team = []; save.coins = perk("start");
   save.stage = save.best = 1; save.road = 0; save.stars = {}; save.fails = {};
+  if (start > 1) save.coins += advance(start - 1);   // 飛ばした面の道のりと銭はもらう
+  // 家紋の3択（まだ持っていないものから）
+  const left = KAMON.filter((k) => !save.hon.kamon.includes(k.id)).map((k) => k.id);
+  for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
+  kamonPick = left.length ? left.slice(0, 3) : null;
   persist();
   rebuildAllies(); refreshShops();
-  $("rbp").hidden = true;
-  fanfare([{ k: "転生", t: `誉 +${g}`, s: `${homareText(save.homare)}<br>${GEM}+5　第1面からやり直す` }]);
+  if (kamonPick) renderHon(); else $("rbp").hidden = true;
+  fanfare([{ k: "転生", t: `誉 +${g}`, s: `${SCHOOLS[save.hon.school].nm}　${homareText(save.homare)}<br>${GEM}+5　第${save.stage}面から始める` }]);
+}
+// 弱い面を遊ばずにまとめて越える
+function sweep() {
+  const n0 = save.stage;
+  let c = 0;
+  while (save.stage <= sweepCap() && strong(save.stage, 3)) c += advance(1);
+  if (save.stage === n0) return;
+  save.coins += c;
+  persist(); refreshShops(); audio.clear();
+  fanfare([{ k: "一掃", t: `第${n0}〜${save.stage - 1}面`, s: `${COIN}+${c}　強すぎる面は遊ばずに越えた` }]);
 }
 
 // ---------------- 毎日のお題。日付が変わると3つ選び直す ----------------
@@ -4783,7 +5011,12 @@ function checkGift() {
     if (save.passUntil > now) { gem += PASS_DAY; lines.push([`30日の通い札　残り${passLeft()}日`, 0, `${GEM}${PASS_DAY}`]); }
   }
   const away = save.last ? (now - save.last) / 60000 : 0;
-  if (away >= 10 && save.best > 1) lines.push(["見張りの報酬", Math.round(Math.min(480, away) * (0.15 + save.best * 0.03))]);
+  if (away >= 10 && save.best > 1) lines.push(["見張りの報酬", Math.round(Math.min(480, away) * (0.15 + save.best * 0.03) * (1 + perk("idle")))]);
+  // 転生した人は 留守のあいだに見張りが面を進めておく（10分で1面 第50面か一番遠い面の半分まで）
+  if (away >= 10 && save.rebirths) {
+    const n0 = save.stage, n = Math.min(sweepCap() + 1 - n0, Math.floor(Math.min(480, away) / 10));
+    if (n > 0) { const c = advance(n); lines.push([`見張りが第${n0}〜${save.stage - 1}面を進めた`, c]); }
+  }
   save.last = now;
   persist();
   if (!lines.length) return;
@@ -4862,9 +5095,13 @@ document.addEventListener("click", (e) => {
   if (b.id === "xf-close") { $("xfer").hidden = true; audio.ui(); return; }
   if (b.id === "xf-put") { xferPut(); audio.ui(); return; }
   if (b.id === "xf-get") { xferGet(); audio.ui(); return; }
-  if (b.id === "rb-open") { rbSure = false; renderRebirth(); $("rbp").hidden = false; audio.ui(); return; }
+  if (b.id === "rb-open") { openHon(save.best > REBIRTH_AT ? "rb" : "shop"); audio.ui(); return; }
+  if (!$("rbp").hidden && honClick(b)) return;
+  if (b.id === "sweep-btn") { sweep(); return; }
+  if (b.id === "fast-btn") { save.hon.fast = !save.hon.fast; persist(); refreshShops(); audio.ui(); return; }
+  if (b.dataset.master) { if (save.hon.master !== b.dataset.master && spendHon(MASTER_COST)) { save.hon.master = b.dataset.master; persist(); rebuildAllies(); refreshShops(); } return; }
   if (b.id === "rb-close") { $("rbp").hidden = true; audio.ui(); return; }
-  if (b.id === "rb-go") { if (!rbSure) { rbSure = true; renderRebirth(); audio.ui(); } else { rebirth(); audio.clear(); } return; }
+  if (b.id === "rb-go") { if (!rbSure) { rbSure = true; renderHon(); audio.ui(); } else { rebirth(); audio.clear(); } return; }
   if (b.id === "cal-open") { $("cal-grid").innerHTML = calHtml(false); $("calp").hidden = false; audio.ui(); return; }
   if (b.id === "cal-close") { $("calp").hidden = true; audio.ui(); return; }
   if (b.id === "promo" && shop && !save.bought) { openGems(); audio.ui(); return; }
@@ -4980,7 +5217,7 @@ function updateHUD() {
   // 最初の導き（遊びながら一言ずつ）と、最初の一投を促す指の絵
   // 初めて爆弾が落ちてきたら 指でその爆弾を指して教える（自分の竹槍で1つ落とすまで）
   const bombT = !save.bombTut && save.tut > 0 && mode === "play" && !st.over && !input.charging ? bombs.find((x) => !x.dead && screenOf(x.pos)) : null;
-  const tx = mode !== "play" || st.over ? "" : bombT ? "爆弾も竹槍で落とせる。街に落ちる前に狙え" : save.tut === 0 ? "敵を長押ししてはなす" : save.tut === 1 ? "金色の一瞬ではなすと貫く" : save.tut === 2 && energy >= 100 ? "「嵐」で一斉投擲" : save.best >= 2 && save.best <= 4 && st.t < 7 ? "狙うと探照灯が照らす。照らした敵は脆い" : "";
+  const tx = mode !== "play" || st.over ? "" : bombT ? "爆弾も竹槍で落とせる。街に落ちる前に狙え" : planes.some((p) => p.courier && alive(p)) ? "青い伝令機を落とすと1面とばせる" : save.tut === 0 ? "敵を長押ししてはなす" : save.tut === 1 ? "金色の一瞬ではなすと貫く" : save.tut === 2 && energy >= 100 ? "「嵐」で一斉投擲" : !save.rebirths && save.best >= 2 && save.best <= 4 && st.t < 7 ? "狙うと探照灯が照らす。照らした敵は脆い" : "";
   if ($("tip").textContent !== tx) $("tip").textContent = tx;
   const first = save.tut === 0 && mode === "play" && !input.charging ? planes.find((p) => reach(p) && !p.paper) : null;
   const hs = (first || bombT) && screenOf((first || bombT).pos);
@@ -5013,7 +5250,7 @@ function frame(now) {
     if (slowT > 0) slowT -= real;
   }
   if (hitstop > 0) { hitstop -= real; timeScale = 0.05; } else timeScale = (slowT > 0 ? slowK : 1) * focusK;
-  update(real * timeScale, real);
+  update(real * timeScale * (mode === "play" && save.hon.fast && save.rebirths ? 2 : 1), real);   // 転生した人は早回しできる
   if (fovKick > 0.001 || camera.fov !== baseFov) {
     fovKick = Math.max(0, fovKick - real * 3.2);
     camera.fov = baseFov - fovKick * fovKick * 3.2;
@@ -5152,7 +5389,7 @@ if (DEBUG) {
     // 強化を安い順に買う（ボットの成長を人に近づけるため）
     buyCheapest: () => {
       // 雇える仲間がいれば先に雇う（人の遊び方に近づけ、仲間の動きも検証に乗せる）
-      const hire = CREW.find((c) => !crewLv(c.id) && save.best > c.at && save.coins >= c.cost);
+      const hire = CREW.find((c) => !crewLv(c.id) && save.best > crewAt(c) && save.coins >= c.cost);
       if (hire && hireCrew(hire.id)) { persist(); refreshShops(); return "hire:" + hire.id; }
       const can = UPS.filter((u) => !(u.max != null && L(u.id) >= u.max) && save.coins >= upCost(u)).sort((a, b) => upCost(a) - upCost(b));
       if (!can.length) return null;
