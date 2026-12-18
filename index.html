@@ -325,7 +325,8 @@ if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(l
   .gem { display: inline-block; width: 0.72em; height: 0.72em; transform: rotate(45deg); background: linear-gradient(135deg, #e8fbff, #6ab8f2 55%, #2a62c8); margin: 0 0.42em 0 0.3em; vertical-align: 0.02em; border-radius: 2px; box-shadow: 0 0 8px rgba(120, 190, 255, 0.8); }
   #pgacha-btn { margin-top: 8px; background: linear-gradient(135deg, #cfe8ff, #7ab4f2); box-shadow: 0 8px 30px rgba(120, 180, 255, 0.35); }
   #pgacha-btn:disabled { opacity: 0.4; }
-  #gs-special { display: flex; flex-direction: column; gap: 8px; width: min(340px, 100%); margin-top: 10px; }
+  #gemshop { justify-content: flex-start; }   /* 中身が長いので上から並べる（真ん中寄せだと上が切れる） */
+  #gs-use, #gs-special { display: flex; flex-direction: column; gap: 8px; width: min(340px, 100%); margin-top: 10px; }
   .sp { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; text-align: left; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 10px; background: linear-gradient(135deg, rgba(60, 44, 14, 0.95), rgba(20, 16, 8, 0.95)); color: var(--paper); }
   .sp b { font-size: 17px; color: var(--gold); }
   .sp small { grid-column: 1; font-size: 11px; color: var(--paper); opacity: 0.85; line-height: 1.4; }
@@ -772,7 +773,8 @@ if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(l
 <section id="gemshop" class="screen" hidden>
   <div class="rank-title mincho">宝珠</div>
   <div class="wallet mono" id="gs-wallet"></div>
-  <div class="gs-say">宝珠のくじでしか出ないスキンが9種。負けたときの復活にも使える</div>
+  <div class="gs-say">銭の箱　秘宝　銭2倍　くじのスキン　負けたときの復活に使える</div>
+  <div id="gs-use"></div>
   <div id="gs-special"></div>
   <div id="gs-packs" class="packs"></div>
   <div class="odds" id="gs-note"></div>
@@ -1020,6 +1022,7 @@ try {
   save.dev = s.dev === true;
   save.bought = s.bought === true;
   save.noAds = s.noAds === true;
+  save.coin2 = s.coin2 === true;
   if (Number.isFinite(s.passUntil)) save.passUntil = s.passUntil;
   save.bombTut = s.bombTut === true;
   const q = s.quest;
@@ -1097,7 +1100,7 @@ const chargeK = () => Math.pow(0.97, L("breath"));
 const perfectWin = () => { const k = chargeK(); const a = 0.5 * k; return [a, a + (0.3 * k + 0.018 * L("breath")) * (1 + perk("gold"))]; };
 const chargeFull = () => 0.75 * chargeK();
 const cityMax = () => Math.round((100 + L("city") * 12) * (1 + perk("city")));
-const coinMul = () => (1 + 0.1 * L("coin")) * (1 + 0.02 * save.charms.length) * (1 + HOMARE_COIN * save.homare) * (1 + perk("coin"));   // 縁起物は1つにつき +2%
+const coinMul = () => (1 + 0.1 * L("coin")) * (1 + 0.02 * save.charms.length) * (1 + HOMARE_COIN * save.homare) * (1 + perk("coin")) * (save.coin2 ? 2 : 1);   // 縁起物は1つにつき +2%　銭2倍は宝珠で買い切り
 const assistR = () => 85 + 5 * L("breath");
 const upCost = (u) => Math.round(u.base * Math.pow(1.32, L(u.id)) * Math.max(0.5, 1 - perk("cost")));
 
@@ -4330,7 +4333,28 @@ function specialHtml() {
   if (prices.pass_30) h += `<button class="sp ${passLeft() ? "own" : ""}" data-buy="pass_30"><b>30日の通い札</b><small>買ってすぐ ${GEM}${PASS_NOW}　そのあと30日 毎日 ${GEM}${PASS_DAY}（計${PASS_NOW + PASS_DAY * PASS_DAYS}）${passLeft() ? `<br>残り${passLeft()}日。買い足すと30日のびる` : ""}</small><span class="cs mono">${price("pass_30")}</span></button>`;
   return h;
 }
+// 宝珠の使い道: 銭の箱（いまの面の銭の10面ぶん） 秘宝のくじ 銭2倍（買い切り）
+const GEM_BOX = 5, BOX_STAGES = 10, RELIC_GEM = 10, COIN2_GEM = 50;
+// 面の銭は仕掛けで少し揺れるので 同じ面のあいだは見せた額と渡す額をそろえる
+let boxMemo = null;
+const boxCoins = () => { const m = coinMul(); if (boxMemo?.n !== save.stage || boxMemo.m !== m) boxMemo = { n: save.stage, m, c: BOX_STAGES * stageCoins(save.stage) }; return boxMemo.c; };
+function useHtml() {
+  const g = save.gem, row = (id, nm, say, cost, own) => `<button class="sp ${own ? "own" : ""}" ${own ? "disabled" : `data-gemuse="${id}"`} ${!own && g < cost ? "disabled" : ""}><b>${nm}</b><small>${say}</small><span class="cs mono">${own ? "購入済み" : `${GEM}${cost}`}</span></button>`;
+  return row("box", "銭の箱", `いまの面で稼げる銭の${BOX_STAGES}面ぶん　${COIN}${boxCoins()}`, GEM_BOX)
+    + row("relic", "秘宝のくじ", `転生で育てる秘宝を1つ引く（${RELICS.length}種から同じ確率）`, RELIC_GEM)
+    + row("coin2", "銭2倍", "手に入る銭がずっと2倍（買い切り）", COIN2_GEM, save.coin2);
+}
+function gemUse(id) {
+  const cost = { box: GEM_BOX, relic: RELIC_GEM, coin2: COIN2_GEM }[id];
+  if (save.gem < cost || (id === "coin2" && save.coin2)) return;
+  if (id === "relic") { $("gemshop").hidden = true; openHon("relic"); return; }   // 引くのは秘宝の画面で（宝珠で引くボタンがある）
+  save.gem -= cost;
+  if (id === "box") { const c = boxCoins(); save.coins += c; fanfare([{ k: "銭の箱", t: `${COIN}+${c}`, s: `第${save.stage}面の銭の${BOX_STAGES}面ぶん` }]); }
+  else { save.coin2 = true; fanfare([{ k: "お買い上げ", t: "銭2倍", s: "手に入る銭がずっと2倍" }]); }
+  persist(); refreshShops(); renderGems(); audio.buy();
+}
 function renderGems() {
+  $("gs-use").innerHTML = useHtml();
   $("gs-special").innerHTML = shop ? specialHtml() : "";
   const any = shop && PACKS.some((k) => prices[k.id]);
   $("gs-wallet").innerHTML = `${GEM}${save.gem}`;
@@ -4905,7 +4929,9 @@ function renderHon() {
     b = `<div class="hon-say">誉${RELIC_COST}で秘宝を1つ引く。同じものが出ると1段上がる（${RELIC_MAX}段まで）</div>`
       + (relicGot ? `<div class="rb-gain">${relicGot}</div>` : "")
       + `<div class="relics">${RELICS.map((r) => { const lv = h.relic[r.id] || 0; return `<div class="${lv ? "" : "no"}"><b>${lv ? r.nm : "？"}</b>${lv ? `Lv${lv}<br>${FXT[r.key](lv * r.per)}` : "まだ"}</div>`; }).join("")}</div>`
-      + `<button class="primary" id="relic-pull" ${hm >= RELIC_COST && !all ? "" : "disabled"}>秘宝を引く　誉${RELIC_COST}</button>`;
+      + `<button class="primary" id="relic-pull" ${hm >= RELIC_COST && !all ? "" : "disabled"}>秘宝を引く　誉${RELIC_COST}</button>`
+      + `<button class="reward" id="relic-pull-gem" ${save.gem >= RELIC_GEM && !all ? "" : "disabled"}>宝珠で引く　${GEM}${RELIC_GEM}　（手持ち${GEM}${save.gem}）</button>`
+      + `<div class="odds">${RELICS.length}種から同じ確率で出る（Lv${RELIC_MAX}になったものは出ない）</div>`;
   }
   $("hon-body").innerHTML = b;
 }
@@ -4922,9 +4948,9 @@ function honClick(b) {
   else if (b.dataset.start) rbStart = clamp(rbStart + Number(b.dataset.start), 1, startMax(save.homareAll + homareGain()));
   else if (b.dataset.hshop) { const it = HSHOP.find((x) => x.id === b.dataset.hshop), lv = h.shop[it.id] || 0; if (lv < it.max && spendHon(hshopCost(lv))) { h.shop[it.id] = lv + 1; persist(); } }
   else if (b.dataset.tree) { const n = TREE.find((x) => x.id === b.dataset.tree); if (!h.tree.includes(n.id) && spendHon(n.cost)) { h.tree.push(n.id); persist(); } }
-  else if (b.id === "relic-pull") {
-    const pool = RELICS.filter((r) => (h.relic[r.id] || 0) < RELIC_MAX);
-    if (pool.length && spendHon(RELIC_COST)) { const r = pick(pool), lv = (h.relic[r.id] || 0) + 1; h.relic[r.id] = lv; persist(); relicGot = `${r.nm}${lv > 1 ? ` が Lv${lv} に上がった` : " が出た"}　${FXT[r.key](lv * r.per)}`; }
+  else if (b.id === "relic-pull" || b.id === "relic-pull-gem") {
+    const pool = RELICS.filter((r) => (h.relic[r.id] || 0) < RELIC_MAX), gem = b.id === "relic-pull-gem";
+    if (pool.length && (gem ? save.gem >= RELIC_GEM && (save.gem -= RELIC_GEM, true) : spendHon(RELIC_COST))) { const r = pick(pool), lv = (h.relic[r.id] || 0) + 1; h.relic[r.id] = lv; persist(); relicGot = `${r.nm}${lv > 1 ? ` が Lv${lv} に上がった` : " が出た"}　${FXT[r.key](lv * r.per)}`; }
   } else if (b.dataset.kamon) { h.kamon.push(b.dataset.kamon); kamonPick = null; persist(); refreshShops(); audio.clear(); }
   else return false;
   rebuildAllies(); refreshShops(); renderHon(); audio.ui();
@@ -5106,6 +5132,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "rb-open") { openHon(save.best > REBIRTH_AT ? "rb" : "shop"); audio.ui(); return; }
   if (!$("rbp").hidden && honClick(b)) return;
   if (b.id === "sweep-btn") { sweep(); return; }
+  if (b.dataset.gemuse) { gemUse(b.dataset.gemuse); return; }
   if (b.id === "fast-btn") { save.hon.fast = !save.hon.fast; persist(); refreshShops(); audio.ui(); return; }
   if (b.dataset.master) { if (save.hon.master !== b.dataset.master && spendHon(MASTER_COST)) { save.hon.master = b.dataset.master; persist(); rebuildAllies(); refreshShops(); } return; }
   if (b.id === "rb-close") { $("rbp").hidden = true; audio.ui(); return; }
