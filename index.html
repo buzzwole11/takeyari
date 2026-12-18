@@ -945,7 +945,7 @@ const KAMON = [
 ];
 // 流派。転生のたびに選び直す（その周の戦い方）
 const SCHOOLS = {
-  ichigeki: { nm: "一撃流", fx: [["dmg", 1], ["ammo", -2]] },
+  ichigeki: { nm: "一撃流", fx: [["dmg", 0.5], ["ammo", -2]] },
   rensha: { nm: "連射流", fx: [["ammo", 3], ["reload", 0.25]] },
   akindo: { nm: "商人流", fx: [["coin", 0.6]] },
   chonai: { nm: "町内流", fx: [["crew", 0.15], ["slot", 1]] }
@@ -1131,7 +1131,11 @@ const MODS = ["clouds", "wind", "rain", "dark", "fullmoon", "dawn", "lowfly", "t
 // 面の敵の硬さ（硬さの伸びは50面から緩める。1面が長くなりすぎるため）
 const hpAt = (n) => 1 + Math.min(n - 1, 50) * 0.05 + Math.max(0, n - 51) * 0.02;
 // 面の硬さの何倍の威力があるか。一掃とまとめて進むの目安
-const strong = (n, k) => dmgMul() >= k * hpAt(n);
+// 強さ: 威力と竹の本数（本数は効き方を弱めて平方根）
+const power = () => dmgMul() * Math.sqrt(ammoCap() / 5);
+const strong = (n, k) => power() >= k * hpAt(n);
+// 1周目のふつうの人は 強さがその面の硬さのおよそ1倍で進む。転生した人がそれより何倍強ければ 一掃とまとめて進むが効くか
+const SWEEP_K = 2.2, BUNDLE_K = 1.6, BUNDLE_MAX = 2;   // BUNDLE_MAX: 1回勝って余分に越える面の数
 // 一掃や見張りで進められるのは 第50面か 一番遠くまで行った面の半分まで（すぐ100面を越えて また転生できないように）
 const sweepCap = () => Math.min(50, Math.floor(save.peak / 2));
 // 遊ばずに越えた面の銭（星2つで越えたのと同じ）
@@ -4087,9 +4091,9 @@ function endStage(win) {
       const bn = grantBonus(def.n);
       st.cel.push(...bn);
       road.push(...bn.map((b) => b.label));
-      // 敵よりずっと強ければ 2面先までまとめて越える。伝令機を落としていれば もう1面とばす
+      // 前の周で行った面までは 敵よりずっと強ければまとめて越える。伝令機を落としていれば もう1面とばす
       let extra = 0;
-      while (extra < 2 && strong(save.stage, 2)) { gain += advance(1); extra++; }
+      while (save.rebirths && extra < BUNDLE_MAX && save.stage < save.peak && strong(save.stage, BUNDLE_K)) { gain += advance(1); extra++; }
       if (st.skip) { gain += advance(1); extra++; }
       if (extra) road.push(`${extra}面とばした`);
       rankSend();
@@ -4448,7 +4452,7 @@ function refreshShops() {
   $("start").classList.toggle("badge", !!dots.up);
   $("quest-open").classList.toggle("badge", questReady());
   $("rb-open").hidden = save.best <= REBIRTH_AT && !save.homareAll;
-  $("sweep-btn").hidden = !(save.stage <= sweepCap() && strong(save.stage, 3));
+  $("sweep-btn").hidden = !(save.rebirths && save.stage <= sweepCap() && strong(save.stage, SWEEP_K));
   $("sweep-btn").innerHTML = `一掃　第${save.stage}面から ▶▶`;
   $("fast-btn").hidden = !save.rebirths;
   $("fast-btn").classList.toggle("on", save.hon.fast);
@@ -4479,6 +4483,18 @@ function buyUpgrade(id, btn) {
 // 開発者用: 第n面まで越えた人の強化と仲間の見積もり。番付には面の数しか残らないので
 // 面ごとに稼ぐ銭（敵の数×2.5×稼ぎの倍率＋面の数 を星2つで1.25倍 指揮機の面は2倍）と道のりの銭を 一番安い強化か仲間から使っていった形にする
 // ponytail: 失敗のやり直しや配給 広告の倍は数えていないので 実際の人より少し弱めに出る
+// 手持ちの銭で 一番安い強化か仲間から買えるだけ買う（見積もり用）
+function buyCheapestAll() {
+  for (;;) {
+    const opts = [];
+    for (const u of UPS) if (!(u.max != null && L(u.id) >= u.max)) opts.push([upCost(u), () => save.up[u.id]++]);
+    for (const c of CREW) if (save.best > crewAt(c)) opts.push(crewLv(c.id) ? [crewUpCost(c), () => save.crew[c.id]++] : [c.cost, () => { save.crew[c.id] = 1; }]);
+    opts.sort((a, b) => a[0] - b[0]);
+    if (!opts.length || opts[0][0] > save.coins) break;
+    save.coins -= opts[0][0];
+    opts[0][1]();
+  }
+}
 function simulateTo(n) {
   for (const u of UPS) save.up[u.id] = 0;
   save.crew = {}; save.team = []; save.coins = 0; save.road = 0; save.bonus = 0;
@@ -4487,15 +4503,7 @@ function simulateTo(n) {
     const d = stageDef(k);
     save.coins += Math.round((d.count * 2.5 * coinMul() + 3 + k) * 1.25 * (d.g.has("boss") ? 2 : 1));
     grantRoad(k);
-    for (;;) {
-      const opts = [];
-      for (const u of UPS) if (!(u.max != null && L(u.id) >= u.max)) opts.push([upCost(u), () => save.up[u.id]++]);
-      for (const c of CREW) if (save.best > crewAt(c)) opts.push(crewLv(c.id) ? [crewUpCost(c), () => save.crew[c.id]++] : [c.cost, () => { save.crew[c.id] = 1; }]);
-      opts.sort((a, b) => a[0] - b[0]);
-      if (!opts.length || opts[0][0] > save.coins) break;
-      save.coins -= opts[0][0];
-      opts[0][1]();
-    }
+    buyCheapestAll();
   }
   grantBonus(n);
   save.team = Object.keys(save.crew).sort((a, b) => save.crew[b] - save.crew[a]).slice(0, teamSlots());
@@ -4846,8 +4854,8 @@ async function xferGet() {
 // ---------------- 転生 ----------------
 // 第100面を越えたら 最初の面からやり直す代わりに「誉」をもらう。誉はずっと効く（1つにつき 銭 +10% 竹槍の威力 +5%）
 // 余った銭も強化も最初に戻るので 次の周回を速く進めるための倍率として意味を持たせる
-const REBIRTH_AT = 100;
-const homareGain = () => Math.floor((save.best - 1) / 10);   // 100面で9 250面で24
+const REBIRTH_AT = 30;   // ふつうの人が詰まりやすい面（35面前後）の少し手前から転生できる
+const homareGain = () => Math.floor((save.best - 1) / 5);   // 35面で6 100面で19
 const homareText = (h) => `銭 +${Math.round(h * HOMARE_COIN * 100)}%　威力 +${Math.round(h * HOMARE_DMG * 100)}%`;
 let rbSure = false, honTab = "rb", rbSchool = null, rbStart = 1, kamonPick = null, relicGot = null;
 // 始められる面: 誉1つにつき2面先（第50面まで いまの面の手前まで）
@@ -4946,7 +4954,7 @@ function rebirth() {
 function sweep() {
   const n0 = save.stage;
   let c = 0;
-  while (save.stage <= sweepCap() && strong(save.stage, 3)) c += advance(1);
+  while (save.rebirths && save.stage <= sweepCap() && strong(save.stage, SWEEP_K)) c += advance(1);
   if (save.stage === n0) return;
   save.coins += c;
   persist(); refreshShops(); audio.clear();
@@ -5344,6 +5352,8 @@ function frame(now) {
 // ---------------- 検証の約束 ----------------
 if (DEBUG) {
   window.__test = {
+    // 転生の見積もり用に ゲームの中の計算をそのまま使えるようにする
+    api: { save, power, SWEEP_K, BUNDLE_K, BUNDLE_MAX, simulateTo, buyCheapestAll, stageDef, stageCoins, dmgMul, coinMul, hpAt, strong, sweepCap, advance, grantRoad, perk, homareGain, startMax, UPS, CREW, L, crewLv, teamSlots },
     info: () => ({
       mode, wave: def ? def.n : save.stage, waves: null, gimmick: def ? def.names : null,
       hp: Math.ceil(st.hp ?? 0), score: Math.round(st.gain ?? 0), kills: st.kills ?? 0,
