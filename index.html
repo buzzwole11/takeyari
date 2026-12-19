@@ -578,6 +578,10 @@ if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(l
   #road .dots i.rw { background: #3d9bff; color: #fff; box-shadow: 0 3px 0 #2a78d6; }
   #road .dots i.boss { background: #ff5a5a; box-shadow: 0 3px 0 #d63c3c; }
   #road .dots i svg { width: 18px; height: 18px; }
+  #road .dots i img, .rn .dot img, .cic img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  .rn .dot svg { width: 22px; height: 22px; }
+  .crow.lock .cic img { filter: grayscale(1) brightness(0.7); }
+  .cic { overflow: hidden; background: #3d9bff !important; }
   #road .dots i .coin, #road .dots i .gem { font-size: 16px; margin: 0; }
   .rd-next { margin-top: 9px; font-size: 14px; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
   .mid { flex: 1 0 auto; width: 100%; display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 0 8px; }
@@ -3057,6 +3061,18 @@ function upIcons() {
     UPIMG[id] = c.toDataURL();
     sc.remove(g);
   }
+  // 仲間の胸から上。人は背中向きに作ってあるので 斜め前から写す
+  for (const cr of CREW) {
+    const g = buildPerson(cr.id, 0, 0), k = g.scale.x, eye = lam(0x1c1c22);
+    for (const x of [-0.3, 0.3]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), eye); e.position.set(x, 6, 0.8); g.add(e); }   // 写すときだけ目を足す
+    g.rotation.y = 0.35;
+    sc.add(g);
+    cam.position.set(0, 6.1 * k, 5.6 * k);
+    cam.lookAt(0, 5.6 * k, 0);
+    r.render(sc, cam);
+    UPIMG["c-" + cr.id] = c.toDataURL();
+    sc.remove(g);
+  }
   r.dispose();
   r.forceContextLoss();
 }
@@ -4440,7 +4456,7 @@ function refreshShops() {
   }
   // 仲間の棚
   $("crew-shop").innerHTML = CREW.map((c) => {
-    const lv = crewLv(c.id), head = `<span class="cic">${c.ic}</span>`;
+    const lv = crewLv(c.id), head = `<span class="cic">${upImg("c-" + c.id)}</span>`;
     if (save.best <= crewAt(c)) return `<div class="crow lock" data-cid="${c.id}">${head}<div class="cnm"><b>${c.nm}</b><small>第${crewAt(c)}面で解放</small></div></div>`;
     if (!lv) return `<div class="crow ${crewSel === c.id ? "sel" : ""}" data-cid="${c.id}">${head}<div class="cnm"><b>${c.nm}</b><small>${c.say}</small></div><button data-hire="${c.id}" class="${save.coins >= c.cost ? "can" : ""}" ${save.coins >= c.cost ? "" : "disabled"}>雇う ${COIN}${c.cost}</button></div>`;
     const on = save.team.includes(c.id), uc = crewUpCost(c), t = crewTier(lv), tier = TIERS[c.id] ? TIERS[c.id][t] + (t < 4 ? `　Lv${TIER_AT[t + 1]}で${TIERS[c.id][t + 1]}` : "") : c.say;   // 次の段階がいつ来るかも見せる
@@ -4803,8 +4819,8 @@ function grantRoad(n) {
 function roadNodes() {
   const all = [], s = save.stage;
   for (let i = 0; i < save.road + 12; i++) {
-    const r = roadAt(i), crew = CREW.some((c) => c.nm === r.nm);
-    all.push(r.coins ? { at: r.at, ic: COIN, nm: `${r.coins}`, lb: `${COIN}${r.coins}` } : { at: r.at, ic: crew ? "仲" : "人", nm: crew ? r.nm : `出撃${r.nm}`, lb: crew ? `仲間「${r.nm}」` : `出撃${r.nm}` });
+    const r = roadAt(i), crew = CREW.find((c) => c.nm === r.nm);
+    all.push(r.coins ? { at: r.at, ic: COIN, nm: `${r.coins}`, lb: `${COIN}${r.coins}` } : { at: r.at, ic: crew ? "仲" : "人", cid: crew?.id, nm: crew ? r.nm : `出撃${r.nm}`, lb: crew ? `仲間「${r.nm}」` : `出撃${r.nm}` });
   }
   for (const b of BONUS) all.push(b.gem ? { at: b.at, ic: GEM, nm: `宝珠${b.gem}`, lb: `${GEM}${b.gem}` } : { at: b.at, ic: b.skin[0] === "spear" ? "槍" : "衣", nm: skinOf(b.skin).nm, lb: bonusLabel(b) });
   for (let n = Math.max(1, s - 15); n <= s + 40; n++) {
@@ -4815,12 +4831,14 @@ function roadNodes() {
   if (s <= REBIRTH_AT + 1) all.push({ at: REBIRTH_AT, ic: "転", nm: "転生", lb: "転生できる" });
   return all.sort((a, b) => a.at - b.at);
 }
-const nodeIc = (n) => (n.boss && !n.ic ? '<svg><use href="#i-crown"/></svg>' : n.ic);
+const upImg = (k) => (UPIMG.spear || upIcons(), `<img src="${UPIMG[k]}" alt="">`);
+const ICS = { 人: '<svg><use href="#i-people"/></svg>', 衣: '<svg><use href="#i-shirt"/></svg>', 転: '<svg><use href="#i-cycle"/></svg>' };
+const nodeIc = (n) => (n.boss && !n.ic ? '<svg><use href="#i-crown"/></svg>' : n.ic === "槍" ? upImg("spear") : n.cid ? upImg("c-" + n.cid) : ICS[n.ic] || n.ic);
 // 面の始まりと結果に出す短い道: いまの面から先のごほうびを4つ 節で並べる。言葉は一番近いものだけ
 function miniRoad() {
   const all = roadNodes(), s = save.stage, next = all.filter((n) => n.at >= s).slice(0, 4), k = next[0].at - s + 1;
   const node = (n, cls) => `<div class="rn ${cls} ${n.boss ? "boss" : ""}"><div class="dot">${nodeIc(n)}</div><b>${n.nm}</b><span>第${n.at}面</span></div>`;
-  return `<div class="track mini">${node({ at: s, ic: "今", nm: "いま" }, "now")}${next.map((n, i) => node(n, i ? "" : "next")).join("")}</div>`
+  return `<div class="track mini">${node({ at: s, ic: s, nm: "いま" }, "now")}${next.map((n, i) => node(n, i ? "" : "next")).join("")}</div>`
     + `<div class="mr-lab">${k <= 1 ? "この面を越えれば" : `あと${k}面で`} ${next[0].lb}</div>`;
 }
 // タイトルの道のり。一本の道に節を並べ いまいる面まで金色に塗る（横に送れる）
