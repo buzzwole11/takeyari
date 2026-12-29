@@ -909,7 +909,7 @@ const aimOffset = () => 0;
 const SAVE_KEY = "takeyari3d-v2";
 // 強化は6つ。1段の差は小さく、中で複数の効き目をまとめる
 const UPS = [
-  { id: "spear",  ic: "槍", nm: "竹槍",   base: 10 },              // 威力 +10%、4段ごとに串刺し +1
+  { id: "spear",  ic: "槍", nm: "竹槍",   base: 10 },              // 威力 +10%、4段ごとに串刺し +1（12段からは2段ごと）
   { id: "bundle", ic: "束", nm: "竹の束", base: 12, max: 30 },     // 2段ごとに本数 +1、装填 -4%
   { id: "breath", ic: "溜", nm: "呼吸",   base: 12, max: 20 },     // 溜めが速く、金色が広く、狙い補正も広く
   { id: "city",   ic: "街", nm: "防備",   base: 10 },              // 街の耐久 +12
@@ -1101,7 +1101,7 @@ const L = (id) => save.up[id];
 // 強化の効き目（1段ごとの差は小さく、段数を多く）
 const HOMARE_DMG = 0.1, HOMARE_COIN = 0.2;   // 転生でもらう誉1つにつき 威力 +10% 銭 +20%
 const dmgMul = () => (1 + 0.1 * L("spear")) * (1 + HOMARE_DMG * save.homare) * (1 + perk("dmg"));
-const extraPierce = () => Math.min(3, Math.floor(L("spear") / 4));
+const extraPierce = (cap = 7) => { const l = L("spear"); return Math.min(cap, l <= 12 ? Math.floor(l / 4) : 3 + Math.floor((l - 12) / 2)); };   // 金色の一投で 最大 1 + 2 + 7 = 10機。竹嵐は3まで
 const ammoCap = () => Math.max(3, 5 + Math.min(8, Math.floor(L("bundle") / 2)) + Math.floor(perk("ammo")));
 const reloadTime = () => 0.8 * Math.pow(0.96, L("bundle")) * Math.max(0.4, 1 - perk("reload"));
 const chargeK = () => Math.pow(0.97, L("breath"));
@@ -2652,7 +2652,7 @@ const audio = (() => {
       tone((big ? 80 : 110) * Math.pow(1.12, idx), 28, 0.5, (big ? 0.25 : 0.14) * vol);
       if (idx) tone(520 * Math.pow(1.19, idx), 780 * Math.pow(1.19, idx), 0.18, 0.05 * vol, "triangle");
     },
-    skewer(n) { tone(420 * Math.pow(1.26, n), 900 * Math.pow(1.26, n), 0.12, 0.08, "square"); hiss(0.1, 0.22, 6000, 1500, "bandpass"); },
+    skewer(n) { n = Math.min(n, 6) + Math.max(0, n - 6) * 0.25; tone(420 * Math.pow(1.26, n), 900 * Math.pow(1.26, n), 0.12, 0.08, "square"); hiss(0.1, 0.22, 6000, 1500, "bandpass"); },
     bell() { for (const [f, v] of [[196, 0.14], [392, 0.07], [523, 0.04]]) tone(f, f * 0.985, 2.2, v); hiss(0.05, 0.12, 2000, 800); },
     // 機銃は機種ごとに、音の高さ・間隔・発数が違う
     gun(v = 1, kind = "friend") {
@@ -3262,7 +3262,7 @@ function throwSpear(sx, sy, power, perfect, opts = {}) {
   const base = solve(start, speed, target, aim, grav);
   const strong = power >= 0.7;
   const dmg = opts.ally ? opts.dmg * dmgMul() : (1 + (strong ? 1 : 0) + (perfect ? 1 : 0) + (pole ? 1 : 0)) * dmgMul();
-  const pierce = opts.ally ? 0 : (perfect ? 2 : strong ? 1 : 0) + extraPierce();
+  const pierce = opts.ally ? 0 : (perfect ? 2 : strong ? 1 : 0) + extraPierce(opts.storm ? 3 : 7);
   const count = def.g.has("triple") && !free ? 3 : 1;
   for (let i = 0; i < count; i++) {
     const v = base.clone();
@@ -3281,9 +3281,9 @@ function throwSpear(sx, sy, power, perfect, opts = {}) {
   // 残り1機に とどめになる槍を投げたら 槍を追いかけて見せる
   if (!free && count === 1 && target && !target.bomb && !target.paper && !st.queue.length && !bombs.length && target.hp <= dmg && planes.every((p) => p === target || p.falling || p.gone) && kcOk("oi")) kcStart("oi", spears[spears.length - 1], target);
   // 3機以上刺さりそうな一投も 槍を追いかける
-  else if (!free && count === 1 && target && !target.bomb && kcOk("kushi")) {
+  else if (!free && count === 1 && target && !target.bomb && kcOk("kushi", 9)) {
     const s = spears[spears.length - 1], plan = kcChain(s, target);
-    if (plan.length >= 3) kcStart("kushi", s, target, plan);
+    if (plan.length >= 3 && kcOk("kushi", plan.length)) kcStart("kushi", s, target, plan);
   }
   if (!free) {
     // 最初の導き: 投げたら次の一言へ、金色で投げられたらその次へ
@@ -3403,7 +3403,7 @@ function killPlane(p, spear, opt = {}) {
   st.comboT = 2.6;
   st.maxCombo = Math.max(st.maxCombo, st.combo);
   const mult = 1 + Math.floor((st.combo - 1) / 2) * 0.5;
-  const sk = opt.skewer >= 2 ? opt.skewer : 1;
+  const sk = opt.skewer >= 2 ? Math.min(6, opt.skewer) : 1;   // 銭の倍率は6倍まで
   const gain = Math.max(1, Math.round((p.giant ? 80 : p.boss ? 30 : p.gold ? 25 : p.jet ? 6 : p.armored ? 4 : p.fighter ? 3 : p.small ? 1 : 2) * mult * sk * coinMul() * (def.coinMul || 1) + (spear?.perfect ? 1 : 0)));
   st.gain += gain;
   if (!spear?.storm) energy = Math.min(100, energy + (1 + perk("storm")) * (p.boss ? 40 : 9 + (spear?.perfect ? 4 : 0) + (sk > 1 ? 4 : 0)));
@@ -3453,13 +3453,14 @@ function killPlane(p, spear, opt = {}) {
 }
 // 串刺し: 落とした機体が槍に刺さったまま、次の機体へ運ばれる
 function nextSkewer(s, from) {
-  let best = null, bd = 560;
+  const long = s.kebab.length >= 3;   // 3機刺したら 次の編隊まで向きを変えて届く
+  let best = null, bd = long ? 1500 : 560;
   const sp = s.vel.length();
   for (const q of planes) {
     if (q === from || !alive(q) || q.paper || q.boss || s.hitIds.has(q)) continue;
     tmpV.copy(q.pos).sub(s.pos);
     const d = tmpV.length();
-    if (d < bd && tmpV.dot(s.vel) / (d * sp) > 0.45) { bd = d; best = q; }
+    if (d < bd && (long || tmpV.dot(s.vel) / (d * sp) > 0.45)) { bd = d; best = q; }
   }
   return best;
 }
@@ -3474,7 +3475,7 @@ function impale(p, s) {
   s.grav = 0;
   s.life = Math.max(s.life, 1);
   s.kebabT = 0.45;
-  if (kcam?.s === s) kcam.stop = 0.1;   // 刺さった瞬間に一拍止める
+  if (kcam?.s === s) kcam.stop = kcam.hop * 0.22;   // 刺さった瞬間に一拍止める
   sparks(p.pos, 26);
   shockRing(p.pos, 120, 0xffe08a, 0.35);
   audio.skewer(s.kebab.length);
@@ -3491,7 +3492,7 @@ function steer(s, q) {
   s.vel.copy(tmpV).multiplyScalar(speed);
   s.life = Math.max(s.life, T + 0.5);
   s.kebabT = T + 0.3;
-  if (kcam?.s === s) { kcam.tgt = q; kcam.k = clamp(T / 0.45, 0.3, 1); }
+  if (kcam?.s === s) { kcam.tgt = q; kcam.k = clamp(T / kcam.hop, 0.3, 5); }
 }
 function finale(s) {
   if (s.done) return;
@@ -3507,8 +3508,8 @@ function finale(s) {
     quest("skewer");
   }
   if (kcam?.s === s) s.kept = true;   // 槍は寄りが終わるまで残す
-  const wait = kcam?.s === s && n > 1 ? KC_HOLD : 0;
-  s.kebab.forEach((p, i) => after(wait + 0.08 + i * 0.12, () => {
+  const wait = kcam?.s === s && n > 1 ? kcam.hold : 0;
+  s.kebab.forEach((p, i) => after(wait + 0.08 + i * Math.min(0.12, 0.6 / n), () => {
     if (p.dead || p.falling) return;
     p.vel.set(rand(-50, 50), rand(0, 50), rand(30, 110));
     killPlane(p, s, { skewer: n, idx: i });
@@ -3577,7 +3578,7 @@ function beginStorm() {
   energy = 0;
   quest("storm");
   if (save.tut === 2) { save.tut = 3; persist(); }
-  st.volleyLeft = 7 + extraPierce() * 2;
+  st.volleyLeft = 7 + extraPierce(3) * 2;
   st.volleyT = 0;
   st.volleyN = 0;
   slowT = 1.2; slowK = 0.4;
@@ -3781,7 +3782,7 @@ function update(dt, real) {
             impale(t, s);
             if (nxt) {
               // 投げたときには読めなくても 1機目で3機いけそうなら そこから追う
-              if (!s.storm && s.kebab.length === 1 && kcOk("kushi")) { const plan = kcChain(s, nxt, s.pierce - 1); if (plan.length >= 2) kcStart("kushi", s, nxt, plan); }
+              if (!s.storm && s.kebab.length === 1 && kcOk("kushi", 9)) { const plan = kcChain(s, nxt, s.pierce - 1); if (plan.length >= 2 && kcOk("kushi", plan.length + 1)) kcStart("kushi", s, nxt, plan); }
               steer(s, nxt);
             } else finale(s);
           } else killPlane(t, s);
@@ -5327,18 +5328,17 @@ function updateHUD() {
 }
 
 // ---------------- 撃墜の寄り ----------------
-// 1面に1回ずつ 3機以上刺さりそうな一投（kushi）と 最後の1機への一投（oi）は 投げた槍を後ろから追いかけて見せる。
+// 5機以上刺さりそうな一投は毎回 3〜4機（どちらも kushi）と 最後の1機への一投（oi）は1面に1回ずつ 投げた槍を後ろから追いかけて見せる。
 // 普段の視点から滑らかに移り 滑らかに戻る。描く直前だけカメラを動かして すぐ戻すので 当たりも照準も変わらない。
 // 寄りの間は 爆弾は止まり 街は傷まない。画面に触れたら その場で終わる
 let kcam = null;
 const KC_HOLD = 1, KC_IN = 0.35, KC_OUT = 0.3;
-const kcOk = (kind) => save.opt.cam && mode === "play" && !kcam && !input.charging && !st["kc" + kind] && !(save.hon.fast && save.rebirths);
+const kcOk = (kind, n = 0) => save.opt.cam && mode === "play" && !kcam && !input.charging && (n >= 5 || !st["kc" + kind]) && !(save.hon.fast && save.rebirths);
 // この槍が t から順に刺していける敵の並び
 function kcChain(s, t, left = s.pierce) {
-  const f = { pos: s.pos, vel: s.vel.clone(), hitIds: new Set(s.hitIds) };
-  const plan = [];
+  const plan = [], f = { pos: s.pos, vel: s.vel.clone(), hitIds: new Set(s.hitIds), kebab: [...s.kebab] };
   while (t && !t.boss && !t.paper && t.hp <= s.dmg * (t.lit > 0.5 ? 1.5 : 1)) {
-    plan.push(t); f.hitIds.add(t); f.pos = t.pos;
+    plan.push(t); f.kebab.push(t); f.hitIds.add(t); f.pos = t.pos;
     if (left-- <= 0) break;
     const q = nextSkewer(f, t);
     if (q) f.vel.copy(q.pos).sub(t.pos).setLength(600);
@@ -5347,10 +5347,12 @@ function kcChain(s, t, left = s.pierce) {
   return plan;
 }
 function kcStart(kind, s, tgt, plan = [tgt]) {
+  const quick = kind === "kushi" && st.kckushi;   // 面で2回目からは手短に見せる
   st["kc" + kind] = true;
   const d = s.vel.clone().normalize();
-  kcam = { kind, s, tgt, plan, t: 0, over: 0, fin: 0, out: 0, stop: 0, real: 0, d, dir: d.clone(), scale: s.mesh.scale.x, side: s.pos.x + d.x * 400 > 0 ? -1 : 1 };
-  kcam.k = clamp(s.pos.distanceTo(tgt.pos) / s.vel.length() / (kind === "oi" ? 1.2 : 0.8), 0.2, 1);   // 届くまでを見える長さに延ばす
+
+  kcam = { kind, s, tgt, plan, hop: Math.min(quick ? 0.2 : 0.45, (quick ? 0.8 : 1.8) / plan.length), hold: quick ? 0.55 : KC_HOLD, t: 0, over: 0, fin: 0, out: 0, stop: 0, real: 0, d, dir: d.clone(), scale: s.mesh.scale.x, side: s.pos.x + d.x * 400 > 0 ? -1 : 1 };
+  kcam.k = clamp(s.pos.distanceTo(tgt.pos) / s.vel.length() / (kind === "oi" ? 1.2 : quick ? 0.45 : 0.8), 0.2, quick ? 2 : 1);   // 届くまでを見える長さに延ばす
   document.body.classList.add("kcam");
 }
 function kcEnd() {
@@ -5358,7 +5360,7 @@ function kcEnd() {
   const c = kcam, s = c.s;
   if (c.kind === "kushi" && s.done) {
     scene.remove(s.mesh);
-    const left = KC_HOLD - c.fin;
+    const left = c.hold - c.fin;
     if (left > 0 && s.kebab.length > 1) for (const l of later) l.t -= left;   // 途中でやめたら 待たせていた爆発をすぐ起こす
   } else s.mesh.scale.setScalar(c.scale);
   kcam = null;
@@ -5370,10 +5372,10 @@ function kcTick(real) {
   c.t += real; c.real = real; c.stop -= real;
   if (c.out) { if ((c.out += real) > KC_OUT) kcEnd(); return; }
   if (c.kind === "oi" && c.tgt.falling) { c.k = 0.35; if ((c.over += real) > 1.4) kcEnd(); }
-  else if (s.done && s.kebab.length) { if ((c.fin += real) > (s.kebab.length > 1 ? KC_HOLD : 0) + 0.6) c.out = 0.001; }
-  else if (c.t > 5 || s.life <= 0 || !spears.includes(s) || (!s.kebab.length && !alive(c.tgt))) c.out = 0.001;   // 外れた
+  else if (s.done && s.kebab.length) { if ((c.fin += real) > (s.kebab.length > 1 ? c.hold : 0) + (c.hold < KC_HOLD ? 0.4 : 0.6)) c.out = 0.001; }
+  else if (c.t > 7 || s.life <= 0 || !spears.includes(s) || (!s.kebab.length && !alive(c.tgt))) c.out = 0.001;   // 外れた
 }
-const kcScale = () => kcam.out ? 0.3 + 0.7 * kcam.out / KC_OUT : kcam.stop > 0 ? 0.04 : kcam.s.done && kcam.kind === "kushi" ? (kcam.fin < KC_HOLD ? 0.03 : 0.3) : kcam.k;
+const kcScale = () => kcam.out ? 0.3 + 0.7 * kcam.out / KC_OUT : kcam.stop > 0 ? 0.04 : kcam.s.done && kcam.kind === "kushi" ? (kcam.fin < kcam.hold ? 0.03 : 0.3) : kcam.k;
 function render() {
   if (!kcam) return composer.render();
   const c = kcam, s = c.s, q0 = camera.quaternion.clone(), p0 = camera.position.clone(), f0 = camera.fov, hand = handSpear.visible, n = s.kebab.length;
@@ -5383,13 +5385,13 @@ function render() {
   if (c.kind === "kushi" && n) {
     // 刺さった機体を 槍に沿って並べながら 斜め後ろから追う。
     // 刺し終わったら 槍を画面の斜めに振り上げ 機体の大きさと間をそろえて 正面から見せる（全機が同じ奥行きで離れて並ぶので 必ず全部見える）
-    const big = Math.max(1, (n - 1) / 2), side = V(0, 0, 0).crossVectors(c.d, UP).normalize(), show = s.done && n > 1;
+    const big = clamp((n - 1) / 2, 1, 1.6), gap = 168 / Math.max(2, n - 1), side = V(0, 0, 0).crossVectors(c.d, UP).normalize(), show = s.done && n > 1;
     if (side.x * c.side < 0) side.negate();
     if (show) c.d.lerp(tmpV.set(-c.side * 0.34, 0.94, 0), ease(9)).normalize();
-    s.mesh.scale.lerp(tmpV.set(8, 8, 13 * big), ease(9)); s.mesh.position.copy(s.pos); s.mesh.quaternion.setFromUnitVectors(V(0, 0, 1), c.d);
-    s.mesh.visible = !(s.done && c.fin >= (n > 1 ? KC_HOLD : 0));
+    s.mesh.scale.lerp(tmpV.set(8, 8, show ? 13 : 13 * big), ease(9)); s.mesh.position.copy(s.pos); s.mesh.quaternion.setFromUnitVectors(V(0, 0, 1), c.d);
+    s.mesh.visible = !(s.done && c.fin >= (n > 1 ? c.hold : 0));
     s.kebab.forEach((p, i) => {
-      p.flash = show && p.stuck ? 0.3 : Math.min(p.flash || 0, 0.2);   // 止めて見せる間は 夜空に沈まないように少し明るくする
+      p.flash = show && p.stuck ? 0.4 : Math.min(p.flash || 0, 0.2);   // 止めて見せる間は 夜空に沈まないように少し明るくする
       if (!p.stuck) return;
       if (!p.kq) {   // 翼の幅を測っておく
         p.kq = p.mesh.quaternion.clone(); p.ks = p.size;
@@ -5397,11 +5399,11 @@ function render() {
         p.kw = new THREE.Box3().setFromObject(p.mesh).getSize(tmpV2).x / 2;
       }
       p.app = 0;
-      if (show) { p.ks += (62 / p.kw - p.ks) * ease(9); p.kq.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, -c.side * 0.35, [0.22, -0.12, 0.16][i % 3])), ease(9)); }
+      if (show) { p.ks += (62 * Math.min(1, 3.4 / (n - 1)) / p.kw - p.ks) * ease(9); p.kq.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, -c.side * 0.35, [0.22, -0.12, 0.16][i % 3])), ease(9)); }
       p.mesh.scale.setScalar(p.ks); p.mesh.quaternion.copy(p.kq);
-      p.stuckOff.lerp(tmpV.copy(c.d).multiplyScalar((i - (n - 1) / 2) * 84), ease(show ? 14 : 10)); p.pos.copy(s.pos).add(p.stuckOff); p.mesh.position.copy(p.pos);
+      p.stuckOff.lerp(tmpV.copy(c.d).multiplyScalar((i - (n - 1) / 2) * gap * (show ? 1 : big)), ease(show ? 14 : 10)); p.pos.copy(s.pos).add(p.stuckOff); p.mesh.position.copy(p.pos);
     });
-    if (show) { e = s.pos.clone().add(V(0, -25, 310 * big)); l = s.pos.clone().add(V(0, 12 * big, 0)); rate = 7; }
+    if (show) { e = s.pos.clone().add(V(0, -25, 310)); l = s.pos.clone().add(V(0, 12, 0)); rate = 7; }
     else {
       // 次の敵が 刺さった機体に隠れないように 横へ大きく外して 次の敵との間を見る
       e = s.pos.clone().addScaledVector(c.d, -290 * big).addScaledVector(side, 210).add(V(0, 40, 0)); rate = 9;
@@ -5558,10 +5560,10 @@ if (DEBUG) {
     view: () => ({ y: camera.position.y, z: camera.position.z, near: camera.near, pitch: THREE.MathUtils.radToDeg(camera.rotation.x) }),
     // いる敵 n 機を その場で串刺しにする
     kebab: (n) => {
-      const q = planes.filter((p) => alive(p) && !p.paper && !p.boss).slice(0, n);
+      const q = planes.filter((p) => alive(p) && !p.paper && !p.boss).slice(0, n); window.__alive = Math.max(window.__alive || 0, q.length);
       if (q.length < n) return false;
       throwSpear(0, 0, 1, true, { target: q[0], storm: true });
-      const s = spears[spears.length - 1]; s.storm = false; if (kcOk("kushi")) kcStart("kushi", s, q[0], q); s.pos.copy(q[0].pos); q.forEach((p) => impale(p, s)); finale(s);
+      const s = spears[spears.length - 1]; s.storm = false; if (kcOk("kushi", n)) kcStart("kushi", s, q[0], q); s.pos.copy(q[0].pos); q.forEach((p) => impale(p, s)); finale(s);
       return true;
     },
     perfectWindow: () => perfectWin(),
