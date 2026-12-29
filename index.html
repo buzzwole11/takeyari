@@ -3605,7 +3605,7 @@ function update(dt, real) {
   updateDebris(dt);
 
   if (mode !== "play") { fx.update(dt); smoke.update(dt); return; }
-  st.t += dt;
+  if (!kcam) st.t += dt;   // 寄りの間は 追っている槍と落ちる機体のほか 全部止める（敵も爆弾も仲間も 次の敵の出現も）
   while (st.queue.length && st.queue[0].at <= st.t) spawn(st.queue.shift());
 
   if (def.g.has("rain") && (st.boltT -= dt) <= 0) { st.boltT = rand(3.5, 7); bolt = 1; audio.thunder(); }
@@ -3615,7 +3615,7 @@ function update(dt, real) {
     const [p0, p1] = perfectWin();
     if (input.t >= p0 && input.t <= p1 && !input.cue) { input.cue = true; audio.ui(); haptic(8); }
   }
-  if (st.volleyLeft > 0) {
+  if (st.volleyLeft > 0 && !kcam) {
     st.volleyT -= real;
     if (st.volleyT <= 0) {
       const ts = [...bombs, ...planes].filter((t) => reach(t) && !t.paper);
@@ -3626,8 +3626,7 @@ function update(dt, real) {
     }
   }
 
-  updateWingmen(dt);
-  updateAllies(dt);
+  if (!kcam) { updateWingmen(dt); updateAllies(dt); }
 
   for (const p of planes) {
     if (p.age < 0.6) { p.age += dt; p.mesh.scale.setScalar(p.size * Math.min(1, p.age / 0.6)); }   // 霞の奥からにじみ出る
@@ -3647,6 +3646,7 @@ function update(dt, real) {
       if (p.smokeT <= 0) { p.smokeT = 0.03; fx.emit(p.pos, V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), COL.fire, rand(6, 10), 0.25, { drag: 1, grow: 10, alpha: 0.6 }); }
       continue;
     }
+    if (kcam && !p.falling) { p.mesh.position.copy(p.pos); continue; }
     if (p.falling) {
       p.fallT += dt;
       p.vel.y -= 90 * dt;
@@ -3829,7 +3829,7 @@ function update(dt, real) {
     spears.splice(i, 1);
   }
 
-  st.comboT -= dt;
+  if (!kcam) st.comboT -= dt;
   if (st.comboT <= 0) $("combo").style.opacity = 0;
   fx.update(dt);
   smoke.update(dt);
@@ -5557,6 +5557,7 @@ if (DEBUG) {
       // 画面の外と、一時停止ボタンの上は押せない
       .filter((s) => s && s.x > 4 && s.x < innerWidth - 4 && s.y > 4 && s.y < innerHeight - 4 && !(s.x > innerWidth - 70 && s.y < 130)),
     kc: () => kcam && { kind: kcam.kind, t: kcam.t, over: kcam.over, n: kcam.s.kebab.length, fin: kcam.fin, scr: kcam.scr },
+    world: () => [st.t, st.queue.length, bombs.length, ...bombs.map((b) => b.pos.y), ...planes.filter((p) => alive(p)).map((p) => p.pos.z), st.hp].map((v) => Math.round(v * 100) / 100),
     view: () => ({ y: camera.position.y, z: camera.position.z, near: camera.near, pitch: THREE.MathUtils.radToDeg(camera.rotation.x) }),
     // いる敵 n 機を その場で串刺しにする
     kebab: (n) => {
