@@ -451,7 +451,7 @@ if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(l
   #prog b + .pbar + b { background: rgba(0, 0, 0, 0.45); box-shadow: none; }
   #prog .pbar { width: 92px; height: 14px; border-radius: 7px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
   #prog-fill { display: block; height: 100%; width: 0; border-radius: 7px; background: #ffc93c; transition: width 200ms; }
-  #objective { margin-top: 0; }
+  #objective { margin-top: 40px; }   /* 左上の面の進みの下に置く */
   /* 仲間 */
   .crow { border: 3px solid transparent; border-radius: 18px; background: rgba(0, 0, 0, 0.5); box-shadow: none; cursor: pointer; }
   .crow.on { border-color: transparent; background: rgba(60, 207, 110, 0.32); }
@@ -1215,7 +1215,7 @@ scene.add(camera);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.5, 0.72);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.45, 0.85);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -2422,23 +2422,23 @@ const ZERO = new THREE.Vector3();
 
 function explosion(p, scale = 1) {
   // 火の玉は赤から橙。白く飛ばさないよう、明るい粒は芯だけにする
-  for (let i = 0; i < 30 * scale; i++) {
+  for (let i = 0; i < 20 * scale; i++) {
     const d = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(30, 150) * scale);
     const r = Math.random();
-    fx.emit(p, d, r < 0.45 ? COL.ember : r < 0.85 ? COL.fire : COL.gold, rand(12, 30) * scale, rand(0.45, 1.0), { drag: 2.4, grow: 12 * scale, alpha: 0.8 });
+    fx.emit(p, d, r < 0.45 ? COL.ember : r < 0.85 ? COL.fire : COL.gold, rand(8, 19) * scale, rand(0.35, 0.75), { drag: 2.4, grow: 8 * scale, alpha: 0.55 });
   }
-  for (let i = 0; i < 18 * scale; i++) {
+  for (let i = 0; i < 10 * scale; i++) {
     const d = V(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(20, 70) * scale);
-    smoke.emit(p, d, COL.smoke, rand(18, 34) * scale, rand(1.4, 2.6), { drag: 1.2, grow: 22 * scale, alpha: 0.75, grav: -8 });
+    smoke.emit(p, d, COL.smoke, rand(14, 26) * scale, rand(0.9, 1.7), { drag: 1.2, grow: 16 * scale, alpha: 0.5, grav: -8 });
   }
-  fx.emit(p, ZERO, COL.white, 60 * scale, 0.13, { drag: 0, grow: 240 * scale });
+  fx.emit(p, ZERO, COL.gold, 34 * scale, 0.1, { drag: 0, grow: 120 * scale, alpha: 0.6 });
   // 火の粉が尾を引いて散る
   for (let i = 0; i < 10 * scale; i++) {
     const d = V(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize().multiplyScalar(rand(120, 300) * scale);
     fx.emit(p, d, COL.spark, rand(4, 8), rand(0.7, 1.3), { drag: 0.8, grav: 160 });
   }
   boomLight.position.copy(p);
-  boomLight.intensity = Math.max(boomLight.intensity, 9000 * scale);
+  boomLight.intensity = Math.max(boomLight.intensity, 4000 * scale);
 }
 function sparks(p, n = 14) {
   for (let i = 0; i < n; i++) {
@@ -3009,7 +3009,7 @@ const spearGeo = (() => {
   return g;
 })();
 const spearMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2c2e0c, side: THREE.DoubleSide });
-const goldMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xb07a18, side: THREE.DoubleSide });
+const goldMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x4a3208, side: THREE.DoubleSide });
 // 強化の札の印。線画ではなく ゲームの中と同じ竹槍や家を小さく写した絵を一度だけ作って使う
 const UPIMG = {};
 function upIcons() {
@@ -3262,7 +3262,7 @@ function throwSpear(sx, sy, power, perfect, opts = {}) {
     let mesh, spin = 0;
     if (pole) mesh = buildPole();
     else if (junk) { const k = Math.floor(Math.random() * 3); mesh = new THREE.Mesh(junkGeos[k], junkMat); mesh.scale.setScalar(1.7); spin = k ? 13 : 0.001; }
-    else { mesh = new THREE.Mesh(spearGeo, perfect ? goldMat : spearMat); mesh.scale.setScalar(opts.pebble ? 0.7 : opts.ally ? 1.3 * (opts.big || 1) : 2); const d = spearDeco(); if (d) mesh.add(d); }
+    else { mesh = new THREE.Mesh(spearGeo, perfect ? goldMat : spearMat); mesh.scale.setScalar(opts.pebble ? 0.7 : opts.ally ? 1.1 * (opts.big || 1) : 1.3); const d = spearDeco(); if (d) mesh.add(d); }
     scene.add(mesh);
     spears.push({
       mesh, pos: start.clone(), prev: start.clone(), vel: v, life: 3.2, dmg, pierce, perfect, grav,
@@ -3623,7 +3623,7 @@ function update(dt, real) {
       p.mesh.rotation.z += dt * 2.5 * (p.ph > 5 ? 1 : -1);
       p.mesh.rotation.x += dt * 1.2;
       p.smokeT -= dt;
-      if (p.smokeT <= 0) { p.smokeT = 0.03; fx.emit(p.pos, V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), COL.fire, rand(10, 16), 0.3, { drag: 1, grow: 20 }); }
+      if (p.smokeT <= 0) { p.smokeT = 0.03; fx.emit(p.pos, V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), COL.fire, rand(6, 10), 0.25, { drag: 1, grow: 10, alpha: 0.6 }); }
       continue;
     }
     if (p.falling) {
@@ -3636,8 +3636,8 @@ function update(dt, real) {
       p.smokeT -= dt;
       if (!p.paper && p.smokeT <= 0) {
         p.smokeT = 0.03;
-        fx.emit(p.pos, V(rand(-10, 10), rand(-10, 10), rand(-10, 10)), COL.fire, rand(10, 18) * p.size, 0.35, { drag: 1, grow: 20 });
-        smoke.emit(p.pos, V(rand(-8, 8), rand(0, 12), rand(-8, 8)), COL.smoke, rand(12, 20) * p.size, rand(1.5, 2.5), { drag: 0.6, grow: 18, alpha: 0.6, grav: -6 });
+        fx.emit(p.pos, V(rand(-10, 10), rand(-10, 10), rand(-10, 10)), COL.fire, rand(7, 12) * p.size, 0.28, { drag: 1, grow: 12, alpha: 0.6 });
+        smoke.emit(p.pos, V(rand(-8, 8), rand(0, 12), rand(-8, 8)), COL.smoke, rand(9, 15) * p.size, rand(1.0, 1.7), { drag: 0.6, grow: 13, alpha: 0.4, grav: -6 });
       }
       if (p.pos.y < GROUND_Y + 5) { p.dead = true; if (!p.paper) crashAt(p.pos, p.boss ? 2 : 1); }
     } else {
@@ -3728,8 +3728,8 @@ function update(dt, real) {
     if (s.mesh.userData.cloth) s.mesh.userData.cloth.rotation.x = Math.sin(s.age * 18) * 0.35;   // 洗濯物がはためく
     if (s.spin) s.mesh.rotateX(s.age * s.spin);
     // 軌跡は1フレームの移動を刻んで、点線にならないようにする
-    const tc = s.fire ? COL.fire : s.perfect ? COL.gold : s.ally ? COL.cyan : trailCol, ts = s.perfect ? 6 : s.ally ? 2.4 : 3.6;
-    if (s.age > 0.05) for (let k = 0; k < 3; k++) fx.emit(tmpV2.copy(s.prev).lerp(s.pos, k / 3), ZERO, tc, ts, s.perfect ? 0.34 : 0.24, { drag: 0, alpha: 0.75 });
+    const tc = s.fire ? COL.fire : s.perfect ? COL.gold : s.ally ? COL.cyan : trailCol, ts = s.perfect ? 3.2 : s.ally ? 2 : 2.6;
+    if (s.age > 0.05) for (let k = 0; k < 3; k++) fx.emit(tmpV2.copy(s.prev).lerp(s.pos, k / 3), ZERO, tc, ts, s.perfect ? 0.24 : 0.2, { drag: 0, alpha: 0.4 });
     if (s.kebab.length) { s.kebabT -= dt; if (s.kebabT <= 0) finale(s); }
     for (const t of planes) {
       if (s.life <= 0) break;
@@ -4158,7 +4158,9 @@ function endStage(win) {
 
 // 勝敗の新聞を画像で送る。Android は TakeyariShare に PNG を渡す。ブラウザは Web Share
 function sharePoster() {
-  const text = `竹槍防空 ${$("res-stage").textContent} ${$("res-title").textContent}\nhttps://buzzwole11.github.io/takeyari/?openExternalBrowser=1`;
+  // アプリからは Play のページ ブラウザからはブラウザ版（iPhone の人も遊べる）
+  const url = window.TakeyariShare ? "https://play.google.com/store/apps/details?id=jp.local.takeyari" : "https://buzzwole11.github.io/takeyari/";
+  const text = `竹槍防空 ${$("res-stage").textContent} ${$("res-title").textContent}\n${url}${url.includes("?") ? "&" : "?"}openExternalBrowser=1`;
   if (window.TakeyariShare) return window.TakeyariShare.share($("poster").toDataURL("image/png").split(",")[1], text);
   $("poster").toBlob((b) => {
     const files = [new File([b], "takeyari.png", { type: "image/png" })];
