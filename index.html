@@ -608,6 +608,7 @@ if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(l
   .setl { display: flex; flex-direction: column; gap: 6px; margin: 12px auto 4px; width: min(240px, 100%); }
   .setl .small, #setp .pop-card > .small { margin-top: 4px; font-size: 15px; padding: 10px 14px; }
   #setp .opts { justify-content: center; }
+  .kcam :is(.float, .hpb, .recall, #reticle, #hint, #tip, #combo, #objective) { visibility: hidden !important; }
 </style>
 </head>
 <body data-mode="menu">
@@ -622,6 +623,7 @@ if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(l
   <symbol id="i-bomb" viewBox="0 0 24 24"><ellipse cx="12" cy="14" rx="5.5" ry="8" fill="currentColor"/><path d="M7 4h10l-2 4H9z" fill="currentColor"/></symbol>
   <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 19h18l1.5-11-5.5 4.5L12 4 7 12.5 1.5 8z" fill="currentColor"/></symbol>
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M2 6h13v12H2zM16.5 10.5 22 7v10l-5.5-3.5z" fill="currentColor"/></symbol>
   <symbol id="i-vibe" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="2" fill="currentColor"/><path d="M4 8v8M20 8v8M1.5 10v4M22.5 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-hand" viewBox="0 0 48 60"><path d="M20 4a4 4 0 0 1 8 0v20l10 3a6 6 0 0 1 4 6l-2 16a8 8 0 0 1-8 7H22a8 8 0 0 1-6-3L5 38a4 4 0 0 1 6-5l5 4V8a4 4 0 0 1 4-4z" fill="#f1ead6" stroke="#1b1407" stroke-width="2.5"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l15 9-15 9z" fill="currentColor"/></symbol>
@@ -810,6 +812,7 @@ if (/\bLine\//i.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(l
     <div class="opts static">
       <button class="opt" data-opt="sound" aria-label="音"><svg><use href="#i-sound"/></svg></button>
       <button class="opt" data-opt="vibe" aria-label="振動"><svg><use href="#i-vibe"/></svg></button>
+      <button class="opt" data-opt="cam" aria-label="撃墜の寄り"><svg><use href="#i-cam"/></svg></button>
     </div>
     <div class="setl">
       <button class="small" id="xf-open">引き継ぎ（機種変更）</button>
@@ -977,7 +980,7 @@ function perk(key) {
 }
 const save = {
   coins: 0, stage: 1, best: 1, up: {}, fails: {}, stars: {},
-  opt: { sound: true, vibe: true }, tut: 0, road: 0, skin: 0, cskin: 0,
+  opt: { sound: true, vibe: true, cam: true }, tut: 0, road: 0, skin: 0, cskin: 0,
   crew: {}, team: [], own: { spear: [0], crew: [0] }, name: "", uid: "",
   last: 0, day: "", streak: 0, gift2: "", free: { day: "", n: 0 },
   gem: 0, plays: 0, bonus: 0, charms: [], gemad: { day: "", n: 0 },   // 宝珠 遊んだ回数 ごほうびの進み 縁起物 宝珠の広告の回数
@@ -995,7 +998,7 @@ try {
   for (const u of UPS) if (Number.isFinite(s.up?.[u.id])) save.up[u.id] = clamp(Math.floor(s.up[u.id]), 0, u.max ?? 99);
   if (s.fails && typeof s.fails === "object") save.fails = s.fails;
   if (s.stars && typeof s.stars === "object") save.stars = s.stars;
-  if (s.opt && typeof s.opt === "object") { save.opt.sound = s.opt.sound !== false; save.opt.vibe = s.opt.vibe !== false; }
+  if (s.opt && typeof s.opt === "object") { save.opt.sound = s.opt.sound !== false; save.opt.vibe = s.opt.vibe !== false; save.opt.cam = s.opt.cam !== false; }
   for (const k of ["tut", "road", "skin", "last", "streak", "gem", "plays", "bonus", "homare", "rebirths", "homareAll", "peak"]) if (Number.isFinite(s[k])) save[k] = Math.max(0, Math.floor(s[k]));
   save.homareAll = Math.max(save.homareAll, save.homare);
   save.peak = Math.max(save.peak, save.best);
@@ -2737,11 +2740,13 @@ function setMode(m) {
   $("rank-open").hidden = !rankOn();
   $("hud").hidden = m === "menu" || m === "result" || m === "upgrade";
   if (m !== "play") { $("hint").hidden = true; for (const p of planes) if (p.bar) p.bar.style.display = "none"; }
+  if (m === "result") kcEnd();
   if (m !== "play") { input.charging = false; $("reticle").style.opacity = 0; $("thumb").style.opacity = 0; }
   if (m === "menu" || m === "result" || m === "upgrade") refreshShops();
 }
 
 function clearWorld() {
+  kcEnd();
   for (const p of planes) { scene.remove(p.mesh); p.bar?.remove(); }
   for (const b of bombs) scene.remove(b.mesh);
   for (const s of spears) scene.remove(s.mesh);
@@ -2758,7 +2763,7 @@ function startStage(n) {
     t: 0, hp: cityMax(), ammo: ammoCap(), reload: 0, kills: 0, shots: 0, hits: 0,
     combo: 0, comboT: 0, maxCombo: 0, gain: 0, stopped: 0, landed: 0, bossEscaped: false,
     queue: buildQueue(def), revived: false, over: false, win: false, stars: 0,
-    volleyLeft: 0, volleyT: 0, volleyN: 0, skewerBest: 0, boltT: 2.5, skip: false
+    volleyLeft: 0, volleyT: 0, volleyN: 0, skewerBest: 0, boltT: 2.5, skip: false, kckushi: false, kcoi: false
   });
   st.total = st.queue.filter((e) => e.kind !== "paper").length;
   rebuildAllies(def.g.has("chonai") ? "chonai" : def.g.has("grandma") ? "grandma" : def.g.has("wingman") ? "wingman" : null);
@@ -2954,6 +2959,8 @@ function setAim(e) {
 }
 canvas.addEventListener("pointerdown", (e) => {
   audio.unlock();
+  if (kcam && kcam.t < 0.4) return;   // 連打の次の一押しで 寄りが一瞬だけ出て消えるのを防ぐ
+  kcEnd();
   if (mode !== "play" || input.charging || st.ammo <= 0) { if (mode === "play" && st.ammo <= 0) noAmmo(); return; }
   input.charging = true; input.t = 0; input.id = e.pointerId; input.cue = false;
   setAim(e);
@@ -3270,6 +3277,8 @@ function throwSpear(sx, sy, power, perfect, opts = {}) {
       kebab: [], kebabT: 0, done: false, kept: false, fire: def.g.has("fire") && !opts.ally
     });
   }
+  // 残り1機に とどめになる槍を投げたら 槍を追いかけて見せる
+  if (!free && count === 1 && target && !target.bomb && !target.paper && !st.queue.length && !bombs.length && target.hp <= dmg && planes.every((p) => p === target || p.falling || p.gone) && kcOk("oi")) kcStart("oi", spears[spears.length - 1], target);
   if (!free) {
     // 最初の導き: 投げたら次の一言へ、金色で投げられたらその次へ
     if (save.tut === 0 || (save.tut === 1 && perfect)) { save.tut++; persist(); }
@@ -3489,7 +3498,9 @@ function finale(s) {
     st.skewerBest = Math.max(st.skewerBest, n);
     quest("skewer");
   }
-  s.kebab.forEach((p, i) => after(0.08 + i * 0.12, () => {
+  if (n >= 3 && !s.ally && !s.storm && kcOk("kushi")) kcStart("kushi", s);
+  const wait = kcam?.s === s ? KC_HOLD : 0;
+  s.kebab.forEach((p, i) => after(wait + 0.08 + i * 0.12, () => {
     if (p.dead || p.falling) return;
     p.vel.set(rand(-50, 50), rand(0, 50), rand(30, 110));
     killPlane(p, s, { skewer: n, idx: i });
@@ -4153,7 +4164,7 @@ function endStage(win) {
     setMode("result");
     autoT = win ? autoSec() : -1;
     if (st.cel.length) fanfare(st.cel);
-  }, win ? 900 : 600);
+  }, win ? (kcam ? 1300 : 900) : 600);   // 最後の1機を寄りで見せているときは 落ちるところまで待つ
 }
 
 // 勝敗の新聞を画像で送る。Android は TakeyariShare に PNG を渡す。ブラウザは Web Share
@@ -5292,6 +5303,69 @@ function updateHUD() {
   } else rt.style.opacity = th.style.opacity = 0;
 }
 
+// ---------------- 撃墜の寄り ----------------
+// 1面に1回ずつ 3機以上の串刺し（kushi）と 最後の1機への一投（oi）だけ寄りで見せる。
+// 描く直前だけカメラを動かして すぐ戻す。当たりも照準も変わらない。画面に触れたら その場で終わる
+let kcam = null;
+const KC_HOLD = 0.95;
+const kcOk = (kind) => save.opt.cam && mode === "play" && !kcam && !input.charging && !st["kc" + kind] && !(save.hon.fast && save.rebirths);
+function kcStart(kind, s, tgt) {
+  st["kc" + kind] = true;
+  kcam = { kind, s, tgt, t: 0, over: 0, dir: s.vel.clone().normalize(), scale: s.mesh.scale.x };
+  if (kind === "oi") kcam.k = clamp(s.pos.distanceTo(tgt.pos) / s.vel.length() / 1.2, 0.2, 1);   // 届くまでを 1.2秒ほどに延ばす
+  else {
+    kcam.n = Math.max(1, s.kebab.length / 3);
+    s.kept = true; scene.add(s.mesh);
+  }
+  document.body.classList.add("kcam");
+}
+function kcEnd() {
+  if (!kcam) return;
+  if (kcam.kind === "kushi") {
+    scene.remove(kcam.s.mesh);
+    const left = KC_HOLD - kcam.t;
+    if (left > 0) for (const l of later) l.t -= left;   // 途中でやめたら 待たせていた爆発をすぐ起こす
+  } else kcam.s.mesh.scale.setScalar(kcam.scale);
+  kcam = null;
+  document.body.classList.remove("kcam");
+}
+function kcTick(real) {
+  if (!kcam) return;
+  const c = kcam;
+  c.t += real;
+  if (c.kind === "kushi") { if (c.t > KC_HOLD + 0.55) kcEnd(); return; }
+  if (c.tgt.falling) { c.k = 0.35; if ((c.over += real) > 1.4) kcEnd(); }
+  else if (c.t > 2.5 || c.tgt.dead || c.s.life <= 0 || !spears.includes(c.s)) kcEnd();   // 外れた
+}
+function render() {
+  if (!kcam) return composer.render();
+  const c = kcam, s = c.s, q0 = camera.quaternion.clone(), p0 = camera.position.clone(), f0 = camera.fov, hand = handSpear.visible;
+  let e, l;
+  if (c.kind === "kushi") {
+    e = s.pos.clone().add(V(0, 40, 440 * c.n)); l = s.pos.clone();
+    camera.fov = 58; camera.near = 220 * c.n;   // 手前の屋根や仲間が間に入らないように切る
+    // 刺さった機体を 槍に沿って並べ直す
+    const ax = V(0.93, 0.36, 0).normalize();
+    s.mesh.scale.setScalar(12 * c.n); s.mesh.position.copy(s.pos); s.mesh.quaternion.setFromUnitVectors(V(0, 0, 1), ax);
+    s.mesh.visible = c.t < KC_HOLD;
+    s.kebab.forEach((p, i) => {
+      p.flash = Math.min(p.flash || 0, 0.2);
+      if (p.stuck) { p.app = 0; p.mesh.scale.setScalar(p.size); p.stuckOff.copy(ax).multiplyScalar((i - (s.kebab.length - 1) / 2) * 66); p.pos.copy(s.pos).add(p.stuckOff); p.mesh.position.copy(p.pos); }
+    });
+  } else {
+    camera.fov = 50;
+    if (c.tgt.falling) { e = c.tgt.pos.clone().addScaledVector(c.dir, -185).add(V(0, 22, 0)); l = c.tgt.pos.clone(); }
+    else { s.mesh.scale.setScalar(2.2); const d = s.vel.clone().normalize(); e = s.pos.clone().addScaledVector(d, -46).add(V(9, 11, 0)); l = s.pos.clone().addScaledVector(d, 160); }
+  }
+  c.eye = c.eye ? c.eye.lerp(e, c.over ? 0.12 : 0.5) : e; c.look = c.look ? c.look.lerp(l, 0.4) : l;
+  handSpear.visible = false;
+  for (const r of rings) r.s.visible = false;   // 光の輪は敵を隠す
+  camera.position.copy(c.eye); camera.lookAt(c.look); camera.updateProjectionMatrix();
+  composer.render();
+  handSpear.visible = hand; camera.near = 1; camera.fov = f0; camera.position.copy(p0); camera.quaternion.copy(q0);
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+}
+
 // ---------------- ループ ----------------
 let last = 0, hudT = 0;
 function frame(now) {
@@ -5305,6 +5379,8 @@ function frame(now) {
     if (slowT > 0) slowT -= real;
   }
   if (hitstop > 0) { hitstop -= real; timeScale = 0.05; } else timeScale = (slowT > 0 ? slowK : 1) * focusK;
+  if (mode === "play") kcTick(real);
+  if (kcam) timeScale = kcam.kind === "oi" ? kcam.k : kcam.t < KC_HOLD ? 0.03 : 0.3;
   update(real * timeScale * (mode === "play" && save.hon.fast && save.rebirths ? 2 : 1), real);   // 転生した人は早回しできる
   if (fovKick > 0.001 || camera.fov !== baseFov) {
     fovKick = Math.max(0, fovKick - real * 3.2);
@@ -5390,7 +5466,7 @@ function frame(now) {
   hudT += real;
   if (hudT > 0.05) { hudT = 0; updateHUD(); }
   fx.mat.uniforms.uScale.value = smoke.mat.uniforms.uScale.value = window.innerHeight * renderer.getPixelRatio() * 0.9;
-  composer.render();
+  render();
   if (mode === "upgrade" && sub === "look") previewLook(now);
   if (mode === "menu" && tab === "crew") previewCrew(now);
   requestAnimationFrame(frame);
@@ -5414,6 +5490,16 @@ if (DEBUG) {
       .map((t) => { const s = screenOf(t.pos); return s ? { x: s.x, y: s.y + aimOffset(), kind: t.boss ? "boss" : t.bomb ? "bomb" : "plane", z: Math.round(t.pos.z) } : null; })
       // 画面の外と、一時停止ボタンの上は押せない
       .filter((s) => s && s.x > 4 && s.x < innerWidth - 4 && s.y > 4 && s.y < innerHeight - 4 && !(s.x > innerWidth - 70 && s.y < 130)),
+    kc: () => kcam && { kind: kcam.kind, t: kcam.t, over: kcam.over, n: kcam.s.kebab.length },
+    view: () => ({ y: camera.position.y, z: camera.position.z, near: camera.near, pitch: THREE.MathUtils.radToDeg(camera.rotation.x) }),
+    // いる敵 n 機を その場で串刺しにする
+    kebab: (n) => {
+      const q = planes.filter((p) => alive(p) && !p.paper && !p.boss).slice(0, n);
+      if (q.length < n) return false;
+      throwSpear(0, 0, 1, true, { target: q[0], storm: true });
+      const s = spears[spears.length - 1]; s.storm = false; s.pos.copy(q[0].pos); q.forEach((p) => impale(p, s)); finale(s);
+      return true;
+    },
     perfectWindow: () => perfectWin(),
     fighters: () => planes.filter((p) => p.fighter && !p.falling && !p.dead && p.app <= 0).map((p) => ({ ...screenOf(p.pos), z: Math.round(p.pos.z) })),
     // 面を直接始める（見た目の確認用）。ups で強化段数も上書きできる
