@@ -3485,6 +3485,7 @@ function impale(p, s) {
   fovKick = Math.max(fovKick, 0.5);
 }
 function steer(s, q) {
+  s.next = q;
   const speed = Math.max(520, s.vel.length() * 0.62);
   let T = s.pos.distanceTo(q.pos) / speed;
   T = s.pos.distanceTo(futurePos(q, T)) / speed;
@@ -3740,12 +3741,16 @@ function update(dt, real) {
   for (const s of spears) {
     if (kcam && !kcam.out) {
       if (s !== kcam.s) continue;   // 寄りの間 ほかの槍は待つ（狙いの敵を先に落とさないように）
-      // 追っている槍は 狙いの敵へ必ず向かう
+      // 追っている槍は 狙いの敵へ必ず向かう（敵は止まっているので その場所へまっすぐ）。狙いが先に落ちたら次の敵へ
+      if (!alive(kcam.tgt) && s.kebab.length) kcam.tgt = kcam.plan.find((q) => alive(q) && !s.hitIds.has(q)) || kcam.tgt;
       if (alive(kcam.tgt) && !s.hitIds.has(kcam.tgt)) {
         const v = s.vel.length();
-        s.grav = 0; s.life = Math.max(s.life, 0.5); s.kebabT = Math.max(s.kebabT, 0.1);
-        s.vel.copy(futurePos(kcam.tgt, s.pos.distanceTo(kcam.tgt.pos) / v)).sub(s.pos).setLength(v);
+        s.grav = 0; s.life = Math.max(s.life, 0.5 + dt * 2); s.kebabT = Math.max(s.kebabT, 0.1 + dt * 2);   // 1コマが長い端末でも 途中で時間切れにしない
+        s.vel.copy(kcam.tgt.pos).sub(s.pos).setLength(v);
       }
+    } else if (s.next && alive(s.next) && !s.hitIds.has(s.next)) {   // 寄りでない串刺しも 動く敵を追い直す
+      const v = s.vel.length();
+      s.vel.copy(futurePos(s.next, s.pos.distanceTo(s.next.pos) / v)).sub(s.pos).setLength(v);
     }
     s.prev.copy(s.pos);
     s.vel.y -= s.grav * dt;
@@ -5558,6 +5563,18 @@ if (DEBUG) {
       .filter((s) => s && s.x > 4 && s.x < innerWidth - 4 && s.y > 4 && s.y < innerHeight - 4 && !(s.x > innerWidth - 70 && s.y < 130)),
     kc: () => kcam && { kind: kcam.kind, t: kcam.t, over: kcam.over, n: kcam.s.kebab.length, fin: kcam.fin, scr: kcam.scr },
     world: () => [st.t, st.queue.length, bombs.length, ...bombs.map((b) => b.pos.y), ...planes.filter((p) => alive(p)).map((p) => p.pos.z), st.hp].map((v) => Math.round(v * 100) / 100),
+    // n 機を gap ずつ離して置き 1本投げて追わせる。1コマ real 秒の端末で 何機刺さって終わるか
+    chase: (n, gap, real) => {
+      const q = planes.filter((p) => alive(p) && !p.paper && !p.boss).slice(0, n);
+      if (q.length < n) return null;
+      q.forEach((p, i) => { p.app = 0; p.pos.set(i % 2 ? 260 : -260, 200, -400 - i * gap); });
+      st.kckushi = true;   // 2回目からの速い寄り
+      throwSpear(0, 0, 1, true, { target: q[0], storm: true });
+      const s = spears[spears.length - 1]; s.storm = false; s.dmg = 1e6; s.pierce = n - 1; kcStart("kushi", s, q[0], q);
+      let t = 0;
+      while (!s.done && kcam && t < 12) { kcTick(real); if (kcam) update(real * kcScale(), real); t += real; }
+      const r = s.kebab.length; clearWorld(); return [r, Math.round(t * 10) / 10];
+    },
     view: () => ({ y: camera.position.y, z: camera.position.z, near: camera.near, pitch: THREE.MathUtils.radToDeg(camera.rotation.x) }),
     // いる敵 n 機を その場で串刺しにする
     kebab: (n) => {
