@@ -2961,7 +2961,7 @@ function startStage(n) {
   def = stageDef(n);
   Object.assign(st, {
     t: 0, hp: cityMax(), ammo: ammoCap(), reload: 0, kills: 0, shots: 0, hits: 0,
-    combo: 0, comboT: 0, maxCombo: 0, gain: 0, stopped: 0, landed: 0, bossEscaped: false,
+    combo: 0, comboT: 0, maxCombo: 0, gain: 0, stopped: 0, landed: 0, passed: 0, lastShot: false, bossEscaped: false,
     queue: buildQueue(def), revived: false, over: false, win: false, stars: 0,
     volleyLeft: 0, volleyT: 0, volleyN: 0, skewerBest: 0, boltT: 2.5, skip: false, kckushi: false, kcoi: false
   });
@@ -3595,6 +3595,8 @@ function killPlane(p, spear, opt = {}) {
     return;
   }
   st.kills++;
+  st.lastShot = true;
+  if (def.g.has("bombs") && p.drops > 0) { st.stopped++; updateObjective(); }   // 落とす前に撃ち落とした機体は 爆弾を1発止めたのと同じ
   quest("kill");
   if (p.courier && !st.skip) { st.skip = true; stamp("一面とばし", "gold"); }
   if (p.boss) quest("boss");
@@ -3671,6 +3673,7 @@ function impale(p, s) {
   p.flash = 1.2;
   if (p.mesh.userData.props) p.mesh.userData.props.visible = false;
   s.kebab.push(p);
+  if (!p.paper) st.lastShot = true;   // 刺さった時点で撃ち落としたのと同じ
   s.grav = 0;
   s.life = Math.max(s.life, 1);
   s.kebabT = 0.45;
@@ -3911,6 +3914,7 @@ function update(dt, real) {
       if (!p.gone && (p.away ? p.pos.z < -1500 : p.pos.z > -50)) {   // 頭上を越えられた／逃げ切られた
         if (p.away) p.gone = true; else p.dead = true;   // 遠ざかる機体は、見えなくなるまで飛ばしておく
         p.bar?.remove(); p.bar = null;
+        if (!p.paper && !p.courier) { st.passed++; st.lastShot = false; }
         if (p.boss) st.bossEscaped = true;   // 頭上を越えた機体は被害を与えない（被害は爆弾と機銃掃射だけ）
       }
       if (p.gone) { p.mesh.scale.setScalar(p.size * clamp(1 - (-p.pos.z - 1500) / 350, 0.001, 1)); if (p.pos.z < -1850) p.dead = true; }
@@ -4039,10 +4043,15 @@ function update(dt, real) {
   smoke.update(dt);
 
   if (!st.over) {
+    // 最後の1機を撃ち落としたら その時点で勝ち。空に残った爆弾はその場で砕け 街にはもう落ちない
+    if (st.lastShot && !st.queue.some((e) => e.kind !== "paper") && !planes.some((p) => alive(p) && !p.paper)) {
+      for (const b of bombs) if (!b.dead) { b.dead = true; explosion(b.pos, 0.5); }
+      st.hp = Math.max(1, st.hp);
+    }
     if (st.hp <= 0) endStage(false);
     else if (def.g.has("boss") && st.bossEscaped) endStage(false);
     else if (!st.queue.length && !planes.some((p) => !p.falling && !p.gone) && !bombs.length && !later.length) {
-      if (def.g.has("bombs") && st.stopped < def.bombTarget && st.landed > 0) endStage(false);
+      if (def.g.has("bombs") && st.stopped < def.bombTarget && st.landed > 0 && st.passed > 0) endStage(false);   // 1機も通さなければ 止めた数が足りなくても勝ち
       else endStage(true);
     }
   }
@@ -4319,12 +4328,11 @@ function autoNext(real) {
   ads.interstitial(def.n, true);
   startStage(save.stage);
 }
-document.addEventListener("pointerdown", () => { if (mode === "result" && autoT > 0) autoT = autoSec(); }, true);
+document.addEventListener("pointerdown", () => { adBusy = false; if (mode === "result" && autoT > 0) autoT = autoSec(); }, true);
 function endStage(win) {
   st.over = true;
   st.win = win;
-  setTimeout(() => {
-    if (mode !== "play") return;
+  after(win ? (kcam ? 1.3 : 0.9) : 0.6, () => {   // 遊んでいる間だけ進むので 一時停止しても結果が消えず 次に始めた面も終わらせない。寄りのときは 落ちるところまで待つ
     const acc = st.shots ? st.hits / st.shots : 0;
     const hpR = st.hp / cityMax();
     let stars = 0;
@@ -4396,7 +4404,7 @@ function endStage(win) {
     setMode("result");
     autoT = win ? autoSec() : -1;
     if (st.cel.length) fanfare(st.cel);
-  }, win ? (kcam ? 1300 : 900) : 600);   // 最後の1機を寄りで見せているときは 落ちるところまで待つ
+  });
 }
 
 // 勝敗の新聞を画像で送る。Android は TakeyariShare に PNG を渡す。ブラウザは Web Share
@@ -4629,7 +4637,7 @@ const openGems = () => { renderGems(); $("gemshop").hidden = false; };
 // 宝珠で復活（広告なし）
 const GREVIVE = 2;
 function doRevive() {
-  save.coins -= st.final; // 負けで入った分は取り消して、続きから
+  save.coins = Math.max(0, save.coins - st.final); // 負けで入った分は取り消して、続きから
   st.revived = true; st.over = false; st.hp = Math.ceil(cityMax() * 0.5); st.bossEscaped = false;
   if (def.g.has("boss") && !planes.some((p) => p.boss)) st.queue.push({ at: st.t + 1, kind: "boss" });
   if (def.g.has("bombs")) st.stopped = Math.max(st.stopped, def.bombTarget);
@@ -5147,7 +5155,13 @@ let rbStep = 0, honTab = "rb", rbSchool = null, rbStart = 1, kamonPick = null, r
 const startMax = (all) => Math.max(1, Math.min(50, 1 + 2 * all, save.best - 1));
 const hrow = (cls, nm, say, btn = "") => `<div class="hrow ${cls}"><div><b>${nm}</b><small>${say}</small></div>${btn}</div>`;
 const hbtn = (attr, cost, ok, nm) => `<button class="small pay" ${attr} ${ok ? "" : "disabled"}>${nm}<br>誉${cost}</button>`;
+function kamonRoll() {
+  const left = KAMON.filter((k) => !save.hon.kamon.includes(k.id)).map((k) => k.id);
+  for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
+  return left.length ? left.slice(0, 3) : null;
+}
 function openHon(tab = honTab) {
+  if (!kamonPick && save.rebirths > save.hon.kamon.length) kamonPick = kamonRoll();   // 選ぶ前にアプリを閉じた人に もう一度出す
   honTab = tab; rbStep = 0;
   if (rbSchool === null) rbSchool = save.hon.school || "ichigeki";
   rbStart = startMax(save.homareAll + homareGain());
@@ -5245,9 +5259,7 @@ function rebirth() {
   save.stage = save.best = 1; save.road = 0; save.stars = {}; save.fails = {};
   if (start > 1) save.coins += advance(start - 1);   // 飛ばした面の道のりと銭はもらう
   // 家紋の3択（まだ持っていないものから）
-  const left = KAMON.filter((k) => !save.hon.kamon.includes(k.id)).map((k) => k.id);
-  for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
-  kamonPick = left.length ? left.slice(0, 3) : null;
+  kamonPick = kamonRoll();
   persist();
   rebuildAllies(); refreshShops();
   honTab = "shop"; rbStep = 0; renderHon();   // 演出のあと 家紋を選び そのまま もらった誉の使い道へ
@@ -5352,16 +5364,18 @@ function takeGift(mul) {
 }
 
 // ---------------- 広告 ----------------
+let adBusy = false;   // 広告に画面を渡している間。画面を離れても面は進む作りだが 広告のあいだだけは止める
 const ads = {
   native: () => window.TakeyariAds || null,
   rewarded(cb) {
     window.__onReward = () => { window.__onReward = null; lastInterstitial = Date.now(); cb(); };
-    if (this.native()) this.native().showRewarded(); else window.__onReward();
+    if (this.native()) { adBusy = true; this.native().showRewarded(); } else window.__onReward();
   },
   interstitial(stage, every = false) {   // every: 間をあけずに毎回出す（自動で次の面へ進むとき）
     if (save.noAds) return;
     if (this.native() && (every || (stage >= 4 && Date.now() - lastInterstitial > 180000))) {
       lastInterstitial = Date.now();
+      adBusy = true;
       this.native().showInterstitial();
     }
   }
@@ -5515,6 +5529,7 @@ document.addEventListener("click", (e) => { if (e.target.matches(".screen.pop"))
 let bgT = 0, bgTimer = 0;
 function bgTick() {
   const now = performance.now();
+  if (adBusy) { bgT = now; return; }
   let left = Math.min(60, (now - bgT) / 1000);   // 長く隠すとブラウザがタイマーを1分おきまで間引くので 1分までは追いつかせる
   bgT = now;
   while (left > 0) {
@@ -5526,7 +5541,7 @@ function bgTick() {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { save.last = Date.now(); persist(); bgT = performance.now(); bgTimer = setInterval(bgTick, 1000); }
-  else { clearInterval(bgTimer); bgTick(); if (mode === "menu") checkGift(); }
+  else { clearInterval(bgTimer); bgTick(); adBusy = false; if (mode === "menu") checkGift(); }
   last = 0;
 });
 
@@ -5797,6 +5812,20 @@ if (DEBUG) {
       // 画面の外と、一時停止ボタンの上は押せない
       .filter((s) => s && s.x > 4 && s.x < innerWidth - 4 && s.y > 4 && s.y < innerHeight - 4 && !(s.x > innerWidth - 70 && s.y < 130)),
     kc: () => kcam && { kind: kcam.kind, t: kcam.t, over: kcam.over, n: kcam.s.kebab.length, fin: kcam.fin, scr: kcam.scr },
+    // 最後の1機だけを残した場面を作る。shoot: 落とすか そのまま頭上を通すか
+    lastPlane: ({ hp, bombAt, landed = 0, stopped = 0, passed = 0, shoot = true, gain = 0 }) => {
+      st.gain += gain;
+      st.queue.length = 0; st.hp = hp; st.landed = landed; st.stopped = stopped; st.passed = passed;
+      const ps = planes.filter((p) => alive(p) && !p.paper), last = ps.pop();
+      if (!last) return null;
+      for (const q of planes) if (q !== last) q.dead = true;
+      for (const b of bombs) b.dead = true;
+      last.app = 0; last.drops = 0;
+      if (bombAt) { dropBomb(last); bombs[bombs.length - 1].pos.set(0, bombAt, -300); }
+      if (shoot === "kushi") { throwSpear(0, 0, 1, true, { target: last, storm: true }); const sp = spears[spears.length - 1]; sp.pos.copy(last.pos); impale(last, sp); } else if (shoot) killPlane(last, null); else last.pos.z = -60;
+      for (let t = 0; t < 12 && !st.over; t += 1 / 60) { for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= 1 / 60) <= 0) later.splice(i, 1)[0].fn(); update(1 / 60, 1 / 60); }
+      return st.over ? st.win : "終わらない";
+    },
     world: () => [st.t, st.queue.length, bombs.length, ...bombs.map((b) => b.pos.y), ...planes.filter((p) => alive(p)).map((p) => p.pos.z), st.hp].map((v) => Math.round(v * 100) / 100),
     // n 機を gap ずつ離して置き 1本投げて追わせる。1コマ real 秒の端末で 何機刺さって終わるか
     chase: (n, gap, real) => {
